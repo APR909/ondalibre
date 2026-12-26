@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: MIT — OndaLibre station directory
  *
  * Each entry: { id, name, desc, tags[], genre, url, logo, type: "audio" | "hls", site }
+ * Optional hlsMaxLevel: 0 locks a multi-quality HLS manifest to its lowest rung
+ * so audio playback never upgrades to heavy video segments.
  * Optional metadataSource: { type: "tuneping", query, names[] } selects an
  * exact matching broadcaster in ES before displaying third-party song data.
  * Only official published metadata or public index readings; no guessed songs.
@@ -217,6 +219,9 @@ window.STATIONS = [
   { id: "cmmradio", name: "CMM Radio", desc: "Información regional de Castilla-La Mancha",
     tags: ["Noticias","Pública","Regional","Castilla-La Mancha"], genre: "Noticias", type: "hls",
     url: "https://cdnapisec.kaltura.com/p/2288691/sp/228869100/playManifest/entryId/1_fmx3e3sd/protocol/https/format/applehttp/a.m3u8",
+    // Kaltura publishes a multi-quality video ladder (360p–1080p). Keep radio
+    // playback on the lowest rung so the player never fetches 720p/1080p.
+    hlsMaxLevel: 0,
     logo: "https://graph.facebook.com/CMMediaes/picture?width=200&height=200",
     site: "https://www.cmmedia.es/play/en-directo/radio" },
   { id: "rpa", name: "RPA (Radio del Principado de Asturias)", desc: "Radio pública de Asturias, información y proximidad",
@@ -299,7 +304,10 @@ window.STATIONS = [
     logo: "https://graph.facebook.com/radioteletaxi/picture?width=200&height=200", site: "https://www.radioteletaxi.com/reproductor/" },
   { id: "apunt", name: "À Punt Ràdio", desc: "Radio pública valenciana: noticias y cultura",
     tags: ["Noticias","Pública","Regional","Comunidad Valenciana"], genre: "Noticias", type: "hls",
-    url: "https://fastly.live.brightcove.com/1854461588069069227/eu-central-1/6057955885001/eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJob3N0IjoiZWFxNWh4LmVncmVzcy53YzQ3bTEiLCJhY2NvdW50X2lkIjoiNjA1Nzk1NTg4NTAwMSIsImVobiI6ImZhc3RseS5saXZlLmJyaWdodGNvdmUuY29tIiwiaXNzIjoiYmxpdmUtcGxheWJhY2stc291cmNlLWFwaSIsInN1YiI6InBhdGhtYXB0b2tlbiIsImF1ZCI6WyI2MDU3OTU1ODg1MDAxIl0sImp0aSI6IjE4NTQ0NjE1ODgwNjkwNjkyMjcifQ.RKqA-z0MRntFVph2G3tE9YzBp7vfdMXcynOKpyqvZTg/playlist-hls-dvr.m3u8",
+    // Live (non-DVR) master: playlist-hls.m3u8 returns HTTP 200 with current
+    // audio chunklists. The previous DVR playlist listed ~1 hour of segments
+    // and delayed startup; playlist.m3u8 / master.m3u8 currently return 400.
+    url: "https://fastly.live.brightcove.com/1854461588069069227/eu-central-1/6057955885001/eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJob3N0IjoiZWFxNWh4LmVncmVzcy53YzQ3bTEiLCJhY2NvdW50X2lkIjoiNjA1Nzk1NTg4NTAwMSIsImVobiI6ImZhc3RseS5saXZlLmJyaWdodGNvdmUuY29tIiwiaXNzIjoiYmxpdmUtcGxheWJhY2stc291cmNlLWFwaSIsInN1YiI6InBhdGhtYXB0b2tlbiIsImF1ZCI6WyI2MDU3OTU1ODg1MDAxIl0sImp0aSI6IjE4NTQ0NjE1ODgwNjkwNjkyMjcifQ.RKqA-z0MRntFVph2G3tE9YzBp7vfdMXcynOKpyqvZTg/playlist-hls.m3u8",
     logo: "https://graph.facebook.com/APuntRadio/picture?width=200&height=200", site: "https://www.apuntmedia.es/directe/directe-radio_136_1392525.html" },
   { id: "ondaregional", name: "Onda Regional de Murcia", desc: "Actualidad y cultura de la Región de Murcia",
     tags: ["Noticias","Pública","Regional","Murcia"], genre: "Noticias", type: "hls",

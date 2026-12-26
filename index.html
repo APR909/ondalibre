@@ -15,6 +15,13 @@
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
+<!-- Warm the most-used stream hosts. HLS origins need CORS; native MP3/AAC do not. -->
+<link rel="preconnect" href="https://playerservices.streamtheworld.com">
+<link rel="preconnect" href="https://rtvelivestream.rtve.es" crossorigin>
+<link rel="preconnect" href="https://multimedia.eitb.eus" crossorigin>
+<link rel="preconnect" href="https://radio-atres-live.ondacero.es">
+<link rel="preconnect" href="https://rtva-live-radio.flumotion.com">
+<link rel="dns-prefetch" href="https://adhandler.kissfmradio.cires21.com">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="OndaLibre">
 <script src="theme.js"></script>
@@ -212,7 +219,7 @@
       <li>Si abres el panel de acceso con Google y está configurado, se carga Google Identity Services desde los servidores de Google. Al iniciar sesión, Google devuelve datos básicos de tu cuenta (nombre y correo) para mostrarlos en la interfaz. OndaLibre no guarda el token ni tu perfil y no dispone de una base de datos de usuarios. Google puede tratar datos conforme a su propia política de privacidad. <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Privacidad de Google</a>.</li>
       <li>Tus preferencias, incluidas las emisoras favoritas y las escuchadas recientemente, se guardan solo en el almacenamiento local de tu navegador y no se envían a OndaLibre ni a Google. El historial reciente registra como máximo ocho emisoras y solo después de comenzar la reproducción; puedes borrarlo desde «Para ti» o desde los ajustes del navegador.</li>
       <li>Si inicias sesión, se registra el tiempo de reproducción por emisora y género en el almacenamiento local de este navegador, separado por un identificador derivado de tu cuenta de Google. No se guarda tu correo, identificador original ni token de acceso junto a las estadísticas. No se comparten, no se sincronizan entre dispositivos y puedes borrarlas desde las pestañas «Mis radios» y «Mis géneros». Al cerrar sesión se ocultan, pero permanecen en este dispositivo hasta que las borres.</li>
-      <li>Al reproducir una emisora, tu navegador se conecta a los servidores de esa emisora o de su proveedor de emisión, que reciben tu dirección IP y los datos técnicos habituales de cualquier conexión web. Ese tratamiento corresponde a cada emisora y se rige por su propia política de privacidad.</li>
+      <li>Al abrir la página, el navegador puede anticipar la conexión con unos pocos servidores de emisión muy usados (preconexión DNS/TLS). Esos proveedores pueden recibir tu dirección IP aunque todavía no hayas pulsado una radio. Al reproducir una emisora, tu navegador se conecta a los servidores de esa emisora o de su proveedor de emisión, que reciben tu dirección IP y los datos técnicos habituales de cualquier conexión web. Ese tratamiento corresponde a cada emisora y se rige por su propia política de privacidad.</li>
       <li>Las emisiones de audio directo se reproducen mediante el reproductor nativo del navegador, sin exigir cabeceras CORS a los servidores de las radios. Esto evita fallos y reconexiones innecesarias, pero el proveedor de emisión recibe tu dirección IP y puede tratar datos técnicos de conexión. Las posibles cookies de terceros se rigen por las políticas y ajustes del navegador. OndaLibre no establece cookies propias ni transmite datos de Google o favoritos a las emisoras.</li>
       <li>Las fuentes HLS procesadas mediante hls.js sí requieren que sus servidores permitan el acceso CORS a los fragmentos. La reconexión no puede eludir restricciones del navegador ni garantizar reproducción en segundo plano en Brave para Android.</li>
       <li>El servidor que aloja esta página (por ejemplo, GitHub Pages) puede registrar tu dirección IP en sus registros técnicos, como cualquier sitio web.</li>

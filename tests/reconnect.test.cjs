@@ -56,13 +56,20 @@ async function runReconnectTests(code) {
     class Hls {
       static Events = { ERROR: "error", MANIFEST_PARSED: "manifest" };
       static isSupported() { return true; }
-      constructor() { this.handlers = {}; hlsInstances.push(this); }
+      constructor(config) {
+        this.config = config || {};
+        this.handlers = {};
+        this.autoLevelCapping = -1;
+        this.nextLevel = -1;
+        this.currentLevel = -1;
+        hlsInstances.push(this);
+      }
       on(k, fn) { this.handlers[k] = fn; }
       attachMedia() {}
       loadSource(url) { this.src = url; }
       destroy() { this.destroyed = true; }
       manifest() { this.handlers.manifest(); }
-      fatal() { this.handlers.error(null, { fatal: true }); }
+      fatal(data) { this.handlers.error(null, { fatal: true, ...(data || {}) }); }
     }
     const stations = [
       { id: "a", name: "A", type: "audio", url: "https://radio.test/a.mp3",
@@ -74,7 +81,9 @@ async function runReconnectTests(code) {
       { id: "alt", name: "Alternative", type: "hls",
         url: "https://radio.test/alt.m3u8",
         backgroundUrl: "https://radio.test/alt.mp3",
-        tags: ["Noticias"], genre: "Noticias", site: "https://radio.test/" }
+        tags: ["Noticias"], genre: "Noticias", site: "https://radio.test/" },
+      { id: "cmm", name: "CMM", type: "hls", url: "https://radio.test/cmm.m3u8",
+        hlsMaxLevel: 0, tags: ["Noticias"], genre: "Noticias", site: "https://radio.test/" }
     ];
     const document = {
       documentElement: { dataset: {}, getAttribute() { return null; }, setAttribute() {} },
@@ -87,6 +96,10 @@ async function runReconnectTests(code) {
       addEventListener(name, fn) { (documentListeners[name] ||= []).push(fn); },
       dispatchEvent: ev => signals.push(ev)
     };
+    const fetchMock = (url) => Promise.resolve({
+      status: opts.fetchStatus || 200,
+      url
+    });
     const mediaSession = { actions: {}, playbackState: "none",
       setActionHandler(k, fn) { this.actions[k] = fn; } };
     const navigator = { onLine: true, vendor: "", audioSession: { type: "auto" }, mediaSession };
@@ -125,13 +138,14 @@ async function runReconnectTests(code) {
     }
     const fn = new Function("document", "window", "navigator", "localStorage",
       "matchMedia", "getComputedStyle", "location", "URL", "MediaMetadata",
-      "CustomEvent", "Date", "setTimeout", "clearTimeout", code);
+      "CustomEvent", "Date", "setTimeout", "clearTimeout", "fetch", "AbortController", code);
     fn(document, window, navigator, localStorage,
       () => ({ matches: false, addEventListener() {} }),
       () => ({ getPropertyValue: () => "#0b0717" }),
       { hash: "", protocol: "https:" }, URLMock, window.MediaMetadata,
       class { constructor(type, data) { this.type = type; this.detail = data.detail; } },
-      { now: () => now }, setTimer, clearTimer);
+      { now: () => now }, setTimer, clearTimer, fetchMock,
+      class { constructor() { this.signal = {}; } abort() {} });
     function choose(id, action = "st-main") {
       $("#list").listeners.click[0]({ target: { closest(s) {
         if (s === ".st") return { dataset: { id } };
@@ -146,6 +160,7 @@ async function runReconnectTests(code) {
       plays: () => plays, sources: () => srcSets,
       timers: () => timers.size, hls: () => hlsInstances.at(-1),
       hlsCount: () => hlsInstances.length,
+      hlsInstances: () => hlsInstances,
       playButton: () => $("#play").emit("click"),
       visibility(hidden) {
         document.hidden = hidden;
@@ -281,7 +296,7 @@ async function runReconnectTests(code) {
     h.tick(90000);
     assert(h.kind() === "connecting" && h.plays() === 1, "Background startup was torn down");
     h.visibility(false);
-    h.tick(30000);
+    h.tick(9000);
     assert(h.kind() === "retrying", "Foreground startup hang not handled");
   });
   await check("HLS continuous fallback is not retried every time", () => {
@@ -325,6 +340,78 @@ async function runReconnectTests(code) {
     assert(h.kind() === "retrying", "Custom station did not retry");
     h.tick(2000);
     assert(h.audio.crossOrigin === "", "Custom retry forced CORS");
+  });
+  await check("hls.js live radio config prefers fast low-bitrate startup", () => {
+    const h = browser(); h.choose("h");
+    const config = h.hls().config;
+    assert(config.startFragPrefetch === true, "Missing start fragment prefetch");
+    assert(config.startLevel === 0, "HLS did not start at the lowest level");
+    assert(config.capLevelToPlayerSize === true, "Player-size cap missing");
+    assert(config.liveSyncDurationCount === 2, "Live sync window not shortened");
+    assert(config.liveMaxLatencyDurationCount === 5, "Live latency cap missing");
+    assert(config.maxBufferLength === 12 && config.maxMaxBufferLength === 30, "Buffer limits not reduced");
+    assert(config.abrEwmaDefaultEstimate === 300000, "Conservative ABR estimate missing");
+  });
+  await check("CMM-style HLS stays capped at the lowest quality level", () => {
+    const h = browser(); h.choose("cmm"); h.hls().manifest();
+    assert(h.hls().autoLevelCapping === 0 && h.hls().currentLevel === 0 && h.hls().nextLevel === 0,
+      "Capped station upgraded above level 0");
+  });
+  await check("Native HLS and MP3 keep working without creating hls.js", () => {
+    const native = browser({ nativeHls: true }); native.choose("h"); native.audio.emit("playing");
+    assert(native.kind() === "live" && native.hlsCount() === 0, "Native HLS used hls.js");
+    assert(native.audio.currentSrc.endsWith("/h.m3u8"), "Native HLS source missing");
+    const cappedNative = browser({ nativeHls: true }); cappedNative.choose("cmm");
+    assert(cappedNative.hlsCount() === 1, "Capped station did not use hls.js on native-HLS browsers");
+    cappedNative.hls().manifest();
+    assert(cappedNative.hls().autoLevelCapping === 0, "Native-HLS browser lost the CMM quality cap");
+    const mp3 = browser(); mp3.choose("a"); mp3.audio.emit("playing");
+    assert(mp3.kind() === "live" && mp3.audio.currentSrc.endsWith("/a.mp3"), "MP3 playback regression");
+  });
+  await check("Initial connection fails fast and 404 manifests skip long retries", async () => {
+    const hang = browser(); hang.choose("a");
+    hang.tick(8999); assert(hang.kind() === "connecting", "Initial timeout fired too early");
+    hang.tick(1); assert(hang.kind() === "retrying", "Initial 9s timeout missing");
+    hang.tick(2000); hang.tick(9000); hang.tick(4000); hang.tick(9000);
+    assert(hang.kind() === "error" && /No se pudo conectar/.test(hang.status()),
+      "Initial hang did not fail fast");
+    const missing = browser(); missing.choose("h");
+    missing.hls().fatal({ response: { code: 404 } });
+    assert(missing.kind() === "error" && /no encontrada/.test(missing.status()),
+      "404 manifest did not fail immediately");
+    missing.tick(30000);
+    assert(missing.kind() === "error" && missing.hlsCount() === 1, "404 retried after fatal error");
+    const blocked = browser(); blocked.choose("h");
+    blocked.hls().fatal({ response: { code: 403 } });
+    assert(blocked.kind() === "error" && /no autorizada/.test(blocked.status()),
+      "403 manifest did not fail immediately");
+    const probed = browser({ nativeHls: true, fetchStatus: 404 });
+    probed.choose("h");
+    await Promise.resolve(); await Promise.resolve();
+    assert(probed.kind() === "error" && /no encontrada/.test(probed.status()),
+      "Native HLS 404 probe did not fail immediately");
+  });
+  await check("Mid-playback stalls still wait 30s and recover automatically", () => {
+    const h = browser(); h.choose("a"); h.audio.emit("playing");
+    h.audio.emit("waiting");
+    h.tick(29999); assert(h.kind() === "buffering", "Mid-playback stall recovered too soon");
+    h.tick(1); assert(h.kind() === "retrying", "Mid-playback stall lost automatic recovery");
+  });
+  await check("Fast station switches destroy old HLS and ignore stale errors", () => {
+    const h = browser(); h.choose("h");
+    const first = h.hls();
+    h.choose("cmm");
+    assert(first.destroyed, "Previous HLS instance was not destroyed");
+    first.fatal({ response: { code: 404 } });
+    h.hls().manifest(); h.audio.emit("playing");
+    h.tick(20000);
+    assert(h.kind() === "live" && h.audio.currentSrc === "" && h.hls().src.endsWith("/cmm.m3u8"),
+      "Stale error from the previous station leaked through");
+    h.choose("a");
+    assert(h.kind() === "connecting" && h.audio.currentSrc.endsWith("/a.mp3"),
+      "Switch to MP3 left HLS or a stale timeout");
+    h.audio.emit("playing"); h.tick(20000);
+    assert(h.kind() === "live", "Stale HLS timeout interrupted the new MP3 station");
   });
   await check("Autoplay-denied audio requires user gesture", async () => {
     const h = browser({ denyOnce: true }); h.choose("a");

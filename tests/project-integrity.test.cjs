@@ -129,6 +129,30 @@ function validateProject() {
         "Unexpected HLS for audio station " + st.id);
     }
   });
+  verify("CMM Radio stays capped and À Punt uses the live HLS playlist", () => {
+    const cmm = stations.find(s => s.id === "cmmradio");
+    const apunt = stations.find(s => s.id === "apunt");
+    assert(cmm && cmm.hlsMaxLevel === 0, "CMM Radio is not capped to HLS level 0");
+    assert(apunt && /\/playlist-hls\.m3u8$/.test(apunt.url), "À Punt is not using the live playlist");
+    assert(!/dvr/i.test(apunt.url), "À Punt still points at the DVR playlist");
+  });
+  verify("Top stream hosts have focused preconnect or DNS prefetch hints", () => {
+    const hints = [...html.matchAll(/<link\b[^>]*\brel="(preconnect|dns-prefetch)"[^>]*>/g)].map(m => m[0]);
+    assert(hints.length >= 5 && hints.length <= 6, "Expected 5–6 focused resource hints");
+    const hosts = [
+      "playerservices.streamtheworld.com",
+      "rtvelivestream.rtve.es",
+      "multimedia.eitb.eus",
+      "radio-atres-live.ondacero.es",
+      "rtva-live-radio.flumotion.com",
+      "adhandler.kissfmradio.cires21.com"
+    ];
+    const catalogHosts = new Set(stations.flatMap(s => [s.url, s.backgroundUrl].filter(Boolean).map(u => new URL(u).hostname)));
+    for (const host of hosts) {
+      assert(catalogHosts.has(host), "Hint host is not used by stations.js: " + host);
+      assert(hints.some(tag => tag.includes("https://" + host)), "Missing resource hint for " + host);
+    }
+  });
   verify("Station URLs and logos use HTTPS", () => {
     for (const s of stations) {
       for (const property of ["url","site","logo"]) {
