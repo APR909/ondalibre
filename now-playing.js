@@ -257,9 +257,9 @@
     const kind = document.getElementById("nowState")?.dataset.kind;
     if (!live) {
       if (kind === "paused") show("Emisión en pausa", selected.name);
-      else if (kind === "retrying") show("Reconectando con la radio…", selected.name);
-      else if (kind === "buffering") show("Recuperando la emisión…", selected.name);
-      else if (kind === "connecting") show("Conectando con la radio…", selected.name);
+      else if (kind === "retrying") show("Reconectando…", selected.name);
+      else if (kind === "buffering") show("Recuperando…", selected.name);
+      else if (kind === "connecting") show("Conectando…", selected.name);
       else if (kind === "error") show("No hay señal", "Comprueba la emisión");
       else if (kind === "live") show("Recuperando el audio…", selected.name);
       else show("Emisión detenida", selected.name);
