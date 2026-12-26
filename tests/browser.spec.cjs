@@ -5,10 +5,14 @@
 "use strict";
 const { test, expect } = require("@playwright/test");
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
   const exceptions = [];
   page.__uncaught = exceptions;
   page.on("pageerror", error => exceptions.push(error.message));
+  if (testInfo.tags.includes("@live")) {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    return;
+  }
   // The test must be fully deterministic: no outbound logos, streams, Google
   // SDK or metadata endpoints are requested during browser smoke runs.
   await page.route(/^https:\/\//, route => route.abort());
@@ -289,4 +293,110 @@ test("new MP3 stations use existing player and recent/favorite panels", async ({
   await expect(page.locator("#nowName")).toHaveText("LOS40 Dance");
   await expect(page.locator("#nowState")).toHaveText("En directo");
   await expect(page.locator('#personalRecents [data-quick-play="los40dance"]')).toBeVisible();
+});
+
+async function assertFullyVisible(locator, label) {
+  const metrics = await locator.evaluate((el) => ({
+    text: el.textContent.trim(),
+    overflowX: el.scrollWidth - el.clientWidth,
+    overflowY: el.scrollHeight - el.clientHeight
+  }));
+  expect(metrics.text, label + " text missing").not.toEqual("");
+  expect(metrics.overflowX, label + " clipped horizontally: " + metrics.text).toBeLessThanOrEqual(1);
+  expect(metrics.overflowY, label + " clipped vertically: " + metrics.text).toBeLessThanOrEqual(1);
+}
+
+test("hls.js is used even when Chromium reports native HLS support", async ({ page }) => {
+  const native = await page.evaluate(() => {
+    const audio = document.querySelector("#audio");
+    return {
+      canPlay: audio.canPlayType("application/vnd.apple.mpegurl"),
+      hls: !!(window.Hls && window.Hls.isSupported())
+    };
+  });
+  expect(native.hls).toBeTruthy();
+  await page.evaluate(() => {
+    HTMLMediaElement.prototype.canPlayType = function (type) {
+      return /mpegurl/i.test(String(type)) ? "maybe" : "";
+    };
+  });
+  await page.locator("#q").fill("Aragón Radio");
+  await page.locator("#list [data-id='aragonradio'] .st-main").click();
+  await expect(page.locator("#nowName")).toHaveText("Aragón Radio");
+  const media = await page.locator("#audio").evaluate((el) => ({
+    src: el.getAttribute("src") || el.currentSrc || "",
+    canPlay: el.canPlayType("application/vnd.apple.mpegurl")
+  }));
+  expect(media.canPlay).toBe("maybe");
+  expect(media.src).not.toMatch(/\.m3u8(\?|$)/i);
+});
+
+test("stalled first connection fails in under 15 seconds", async ({ page }) => {
+  test.setTimeout(25000);
+  await page.addInitScript(() => {
+    HTMLMediaElement.prototype.play = function () {
+      return Promise.resolve();
+    };
+    HTMLMediaElement.prototype.pause = function () {};
+    HTMLMediaElement.prototype.load = function () {};
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const started = Date.now();
+  await page.locator("#q").fill("Rock FM");
+  await page.locator("#list [data-id='rockfm'] .st-main").click();
+  await expect(page.locator("#nowState")).toHaveAttribute("data-kind", "connecting");
+  await expect(page.locator("#nowState")).toHaveAttribute("data-kind", "error", { timeout: 16000 });
+  expect(Date.now() - started).toBeLessThan(15000);
+  await expect(page.locator("#nowState")).toHaveText("Sin conexión. Pulsa Play.");
+});
+
+test("player status labels stay fully visible while connecting, retrying and failing", async ({ page }) => {
+  const desktop = test.info().project.name === "desktop-chromium";
+  await page.setViewportSize(desktop ? { width: 1280, height: 800 } : { width: 390, height: 844 });
+  await page.addInitScript(() => {
+    HTMLMediaElement.prototype.play = function () {
+      return Promise.resolve();
+    };
+    HTMLMediaElement.prototype.pause = function () {};
+    HTMLMediaElement.prototype.load = function () {};
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.locator("#q").fill("Rock FM");
+  await page.locator("#list [data-id='rockfm'] .st-main").click();
+  await expect(page.locator("#nowState")).toHaveText("Conectando…");
+  await assertFullyVisible(page.locator("#nowState"), "connecting status");
+  await expect(page.locator("#nowPlayingTitle")).toHaveText("Conectando…");
+  await assertFullyVisible(page.locator("#nowPlayingTitle"), "connecting now-playing");
+  await expect(page.locator("#nowState")).toHaveAttribute("data-kind", "retrying", { timeout: 10000 });
+  await assertFullyVisible(page.locator("#nowState"), "retrying status");
+  await expect(page.locator("#nowPlayingTitle")).toHaveText("Reconectando…");
+  await assertFullyVisible(page.locator("#nowPlayingTitle"), "retrying now-playing");
+  await expect(page.locator("#nowState")).toHaveAttribute("data-kind", "error", { timeout: 10000 });
+  await expect(page.locator("#nowState")).toHaveText("Sin conexión. Pulsa Play.");
+  await assertFullyVisible(page.locator("#nowState"), "error status");
+  await assertFullyVisible(page.locator("#nowPlayingTitle"), "error now-playing");
+});
+
+test("mdstrm HLS stations reach live playback through hls.js", { tag: "@live" }, async ({ page }) => {
+  test.setTimeout(90000);
+  const stations = [
+    ["aragonradio", "Aragón Radio"],
+    ["capitalradio", "Capital Radio"],
+    ["radioteletaxi", "Radio TeleTaxi"]
+  ];
+  for (const [id, name] of stations) {
+    await page.locator("#q").fill(name);
+    await page.locator(`#list [data-id='${id}'] .st-main`).click();
+    await expect(page.locator("#nowName")).toHaveText(name);
+    await expect(page.locator("#nowState")).toHaveText("En directo", { timeout: 25000 });
+    const media = await page.locator("#audio").evaluate((el) => ({
+      src: el.currentSrc || el.src || "",
+      paused: el.paused,
+      canPlay: el.canPlayType("application/vnd.apple.mpegurl")
+    }));
+    expect(media.paused, name + " stayed paused").toBeFalsy();
+    expect(media.src, name + " used native HLS instead of hls.js").not.toMatch(/\.m3u8(\?|$)/i);
+    await page.locator("#play").click();
+    await expect(page.locator("#nowState")).toHaveText("Parado");
+  }
 });

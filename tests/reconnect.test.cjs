@@ -7,7 +7,7 @@ async function runReconnectTests(code) {
   const results = [];
   const assert = (ok, reason) => { if (!ok) throw Error(reason); };
   function browser(opts = {}) {
-    let now = 1000000, nextId = 0, plays = 0, srcSets = 0;
+    let now = 1000000, nextId = 0, plays = 0, srcSets = 0, fetches = 0;
     const timers = new Map(), elements = {}, listeners = {}, documentListeners = {}, hlsInstances = [], signals = [];
     class Element {
       constructor(tag) {
@@ -55,7 +55,7 @@ async function runReconnectTests(code) {
     const audio = $("#audio");
     class Hls {
       static Events = { ERROR: "error", MANIFEST_PARSED: "manifest" };
-      static isSupported() { return true; }
+      static isSupported() { return opts.hlsSupported !== false; }
       constructor(config) {
         this.config = config || {};
         this.handlers = {};
@@ -96,10 +96,13 @@ async function runReconnectTests(code) {
       addEventListener(name, fn) { (documentListeners[name] ||= []).push(fn); },
       dispatchEvent: ev => signals.push(ev)
     };
-    const fetchMock = (url) => Promise.resolve({
-      status: opts.fetchStatus || 200,
-      url
-    });
+    const fetchMock = (url) => {
+      fetches++;
+      return Promise.resolve({
+        status: opts.fetchStatus || 200,
+        url
+      });
+    };
     const mediaSession = { actions: {}, playbackState: "none",
       setActionHandler(k, fn) { this.actions[k] = fn; } };
     const navigator = { onLine: true, vendor: "", audioSession: { type: "auto" }, mediaSession };
@@ -157,7 +160,7 @@ async function runReconnectTests(code) {
       audio, navigator, mediaSession, choose, tick, storage, signals,
       kind: () => $("#nowState").dataset.kind,
       status: () => $("#nowState").textContent,
-      plays: () => plays, sources: () => srcSets,
+      plays: () => plays, sources: () => srcSets, fetches: () => fetches,
       timers: () => timers.size, hls: () => hlsInstances.at(-1),
       hlsCount: () => hlsInstances.length,
       hlsInstances: () => hlsInstances,
@@ -296,7 +299,7 @@ async function runReconnectTests(code) {
     h.tick(90000);
     assert(h.kind() === "connecting" && h.plays() === 1, "Background startup was torn down");
     h.visibility(false);
-    h.tick(9000);
+    h.tick(8000);
     assert(h.kind() === "retrying", "Foreground startup hang not handled");
   });
   await check("HLS continuous fallback is not retried every time", () => {
@@ -304,8 +307,9 @@ async function runReconnectTests(code) {
     h.audio.emit("error");
     const instance = h.hls();
     instance.fatal();
-    h.tick(2000);
+    h.tick(1500);
     assert(h.hlsCount() === 2, "Retry should keep original HLS instead of failed MP3");
+    h.hls().manifest(); h.audio.emit("playing");
     h.hls().fatal(); h.tick(5000);
     assert(h.hlsCount() === 3, "Subsequent HLS recovery failed");
   });
@@ -357,10 +361,12 @@ async function runReconnectTests(code) {
     assert(h.hls().autoLevelCapping === 0 && h.hls().currentLevel === 0 && h.hls().nextLevel === 0,
       "Capped station upgraded above level 0");
   });
-  await check("Native HLS and MP3 keep working without creating hls.js", () => {
-    const native = browser({ nativeHls: true }); native.choose("h"); native.audio.emit("playing");
-    assert(native.kind() === "live" && native.hlsCount() === 0, "Native HLS used hls.js");
-    assert(native.audio.currentSrc.endsWith("/h.m3u8"), "Native HLS source missing");
+  await check("hls.js is preferred even when the browser reports native HLS", () => {
+    const chrome = browser({ nativeHls: true }); chrome.choose("h");
+    assert(chrome.hlsCount() === 1, "Chrome-style native HLS report skipped hls.js");
+    assert(chrome.fetches() === 0, "hls.js stream still ran the native HEAD probe");
+    chrome.hls().manifest(); chrome.audio.emit("playing");
+    assert(chrome.kind() === "live", "Preferred hls.js playback failed");
     const cappedNative = browser({ nativeHls: true }); cappedNative.choose("cmm");
     assert(cappedNative.hlsCount() === 1, "Capped station did not use hls.js on native-HLS browsers");
     cappedNative.hls().manifest();
@@ -368,28 +374,56 @@ async function runReconnectTests(code) {
     const mp3 = browser(); mp3.choose("a"); mp3.audio.emit("playing");
     assert(mp3.kind() === "live" && mp3.audio.currentSrc.endsWith("/a.mp3"), "MP3 playback regression");
   });
+  await check("Native HLS remains the fallback when hls.js is unavailable", () => {
+    const native = browser({ nativeHls: true, hlsSupported: false });
+    native.choose("h"); native.audio.emit("playing");
+    assert(native.kind() === "live" && native.hlsCount() === 0, "Unsupported hls.js was still created");
+    assert(native.audio.currentSrc.endsWith("/h.m3u8"), "Native HLS source missing");
+    assert(native.fetches() === 1, "Native HLS did not probe the manifest");
+  });
+  await check("backgroundUrl stays preferred when hls.js would otherwise play", () => {
+    const chrome = browser({ nativeHls: true }); chrome.choose("alt");
+    assert(chrome.audio.currentSrc.endsWith("alt.mp3"), "Chrome skipped the continuous background feed");
+    chrome.audio.emit("error");
+    assert(chrome.hlsCount() === 1, "Failed background feed did not fall back to hls.js");
+    const ios = browser({ nativeHls: true, hlsSupported: false }); ios.choose("alt");
+    assert(ios.audio.currentSrc.endsWith("alt.m3u8") && ios.hlsCount() === 0,
+      "iOS-style native HLS left the original playlist");
+  });
   await check("Initial connection fails fast and 404 manifests skip long retries", async () => {
     const hang = browser(); hang.choose("a");
-    hang.tick(8999); assert(hang.kind() === "connecting", "Initial timeout fired too early");
-    hang.tick(1); assert(hang.kind() === "retrying", "Initial 9s timeout missing");
-    hang.tick(2000); hang.tick(9000); hang.tick(4000); hang.tick(9000);
-    assert(hang.kind() === "error" && /No se pudo conectar/.test(hang.status()),
+    hang.tick(7999); assert(hang.kind() === "connecting", "Initial timeout fired too early");
+    hang.tick(1); assert(hang.kind() === "retrying", "Initial 8s timeout missing");
+    hang.tick(1500); hang.tick(4000);
+    assert(hang.kind() === "error" && /Sin conexión/.test(hang.status()),
       "Initial hang did not fail fast");
+    hang.tick(20000);
+    assert(hang.kind() === "error", "Initial failure kept retrying");
+    const recovered = browser(); recovered.choose("a"); recovered.audio.emit("playing");
+    recovered.audio.emit("error");
+    assert(recovered.kind() === "retrying", "Heard audio lost automatic retries");
+    recovered.tick(2000); recovered.audio.emit("playing"); recovered.audio.emit("error");
+    recovered.tick(4999); assert(recovered.kind() === "retrying", "Post-play 5s retry missing");
     const missing = browser(); missing.choose("h");
     missing.hls().fatal({ response: { code: 404 } });
-    assert(missing.kind() === "error" && /no encontrada/.test(missing.status()),
+    assert(missing.kind() === "error" && /No encontrada/.test(missing.status()),
       "404 manifest did not fail immediately");
     missing.tick(30000);
     assert(missing.kind() === "error" && missing.hlsCount() === 1, "404 retried after fatal error");
     const blocked = browser(); blocked.choose("h");
     blocked.hls().fatal({ response: { code: 403 } });
-    assert(blocked.kind() === "error" && /no autorizada/.test(blocked.status()),
+    assert(blocked.kind() === "error" && /No autorizada/.test(blocked.status()),
       "403 manifest did not fail immediately");
-    const probed = browser({ nativeHls: true, fetchStatus: 404 });
+    const probed = browser({ nativeHls: true, hlsSupported: false, fetchStatus: 404 });
     probed.choose("h");
     await Promise.resolve(); await Promise.resolve();
-    assert(probed.kind() === "error" && /no encontrada/.test(probed.status()),
+    assert(probed.kind() === "error" && /No encontrada/.test(probed.status()),
       "Native HLS 404 probe did not fail immediately");
+    const chromeHls = browser({ nativeHls: true, fetchStatus: 404 });
+    chromeHls.choose("h");
+    await Promise.resolve(); await Promise.resolve();
+    assert(chromeHls.fetches() === 0 && chromeHls.hlsCount() === 1,
+      "hls.js playback still issued a redundant native probe");
   });
   await check("Mid-playback stalls still wait 30s and recover automatically", () => {
     const h = browser(); h.choose("a"); h.audio.emit("playing");

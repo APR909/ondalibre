@@ -67,7 +67,7 @@ body {
     var(--bg);
   color: var(--text);
   font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  padding-bottom: calc(104px + env(safe-area-inset-bottom));   /* room for the fixed player */
+  padding-bottom: calc(112px + env(safe-area-inset-bottom));   /* room for the fixed player */
 }
 .wrap { max-width: 720px; margin: 0 auto; padding: 0 max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left)); }
 a { color: inherit; text-underline-offset: 3px; }
@@ -167,7 +167,7 @@ nav a[aria-current="page"], .themes button[aria-pressed="true"] {
 /* ---------- player ---------- */
 .player { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: var(--bw) solid var(--line); }
 .player-in {
-  max-width: 720px; margin: 0 auto; display: flex; align-items: center; gap: 6px;
+  max-width: 920px; margin: 0 auto; display: flex; align-items: center; gap: 6px;
   padding: 12px max(20px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
 }
 .playbtn {
@@ -177,15 +177,19 @@ nav a[aria-current="page"], .themes button[aria-pressed="true"] {
 .playbtn svg { width: 20px; height: 20px; }
 .now-art { flex: none; width: 40px; height: 40px; }
 .now-art .station-art { width: 100%; height: 100%; border-radius: 10px; }
-.now { flex: 1; min-width: 0; margin-left: 10px; }
+.now { flex: 1 1 10.5rem; min-width: 9.75rem; margin-left: 10px; }
 .now-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.now-state { font-size: .8125rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.now-state {
+  font-size: .8125rem; color: var(--muted); line-height: 1.25;
+  white-space: normal; overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
 .now-state[data-kind="live"] { color: var(--accent); }
 
 /* Now-playing information: compact on desktop, second line on small phones. */
 .now-playing {
   flex: 0 1 188px;
-  min-width: 0;
+  min-width: 11.5rem;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -207,9 +211,12 @@ nav a[aria-current="page"], .themes button[aria-pressed="true"] {
   font-size: .8125rem;
   font-weight: 600;
   line-height: 1.35;
-  white-space: nowrap;
+  white-space: normal;
   overflow: hidden;
-  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 .now-playing-detail {
   color: var(--muted);
@@ -219,7 +226,7 @@ nav a[aria-current="page"], .themes button[aria-pressed="true"] {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-@media (max-width: 600px) {
+@media (max-width: 780px) {
   body { padding-bottom: calc(154px + env(safe-area-inset-bottom)); }
   .player-in { flex-wrap: wrap; row-gap: 6px; }
   .now-playing {
@@ -314,6 +321,7 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20
   .st.is-live .st-tags { display: block; }
   .ico { width: 44px; height: 44px; }
   .player-in { gap: 2px; padding-top: 10px; }
+  .now { min-width: 0; flex: 1 1 auto; }
   .playbtn { width: 52px; height: 52px; }
   .st-main .station-art { width: 34px; height: 34px; border-radius: 8px; }
   .now-art { width: 34px; height: 34px; }

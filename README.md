@@ -60,12 +60,12 @@ Play attempts to resume the existing element without recreating the stream. Expl
 releases it. Where supported, the experimental Audio Session API is configured for `playback`.
 The lock-screen media metadata is registered before starting playback.
 
-On Android and other browsers without native HLS, **Radio Nacional**, **Radio 5** and **Onda Cero**
-prefer published continuous MP3/AAC streams, because HLS.js needs ongoing JavaScript to fetch
+On Android, Chrome and other browsers that play HLS through hls.js, **Radio Nacional**, **Radio 5** and **Onda Cero**
+prefer published continuous MP3/AAC streams, because hls.js needs ongoing JavaScript to fetch
 segments and may stop when the browser is backgrounded. The original HLS stream is retried if the
 alternative fails. The Radio Nacional / Radio 5 MP3 sources include **Andalusian territorial
 broadcasts**, which may differ briefly from their national main feeds. Other HLS-only stations
-may remain unreliable in the background on browsers without native HLS.
+may remain unreliable in the background on browsers that rely on hls.js.
 
 **If sound stops with the screen off:**
 - **Android:** try Chrome, start playback with a tap while the page is visible, then lock the
@@ -75,8 +75,8 @@ may remain unreliable in the background on browsers without native HLS.
 - **iPhone:** try the same station in Safari before testing the home-screen web app. Safari/WebKit
   may suspend web-app audio and has had PWA audio regressions in iOS 26. There is no universal
   permission switch in a web manifest to enable iOS background execution.
-- Compare **Rock FM** (direct MP3) with **Radio Nacional** (native HLS on Safari; continuous MP3
-  on browsers without native HLS). This separates stream-format issues from device restrictions.
+- Compare **Rock FM** (direct MP3) with **Radio Nacional** (native HLS on iOS Safari; continuous MP3
+  on browsers that play HLS through hls.js). This separates stream-format issues from device restrictions.
 
 **No browser-only solution can guarantee uninterrupted locked-screen audio on every device.**
 For guaranteed native background execution on iOS, the app would need to be packaged as a native
@@ -340,15 +340,19 @@ If an active radio encounters a network/media error, a fatal hls.js failure, an 
 of the stream, or continuous buffering for **30 seconds while the page is visible**,
 OndaLibre attempts a fresh connection only if audio has not made progress.
 After audio has already played, reconnect delays increase through **2, 5, 10, 20 and 30 seconds**
-(maximum five retries). The first connection uses a shorter **9-second timeout** and at most
-two brief retries (**2 s** and **4 s**). Clear fatal manifest errors (**403**, **404**, **410**)
+(maximum five retries). The first connection uses an **8-second timeout**, one brief retry
+(**1.5 s**) with a **4-second** second attempt, and then a clear error, so a stalled start
+fails in under 15 seconds. Clear fatal manifest errors (**403**, **404**, **410**)
 stop immediately without that backoff. Timeouts are deferred while the page is hidden.
 If the station still fails, the player shows a Spanish error such as
-**No se pudo conectar. Pulsa Reproducir.**, **Emisión no encontrada. Pulsa Reproducir.**
-or **Sin señal. Pulsa Reproducir.** and stops automatically retrying.
+**Sin conexión. Pulsa Play.**, **No encontrada. Pulsa Play.**
+or **Sin señal. Pulsa Play.** and stops automatically retrying.
 A healthy session that plays uninterrupted for at least 60 seconds resets the retry budget.
-hls.js is tuned for live radio startup: first-fragment prefetch, lowest start level,
-a shorter live buffer and a conservative initial bandwidth estimate. CMM Radio stays
+hls.js is preferred whenever Media Source Extensions are available, even if the
+browser also reports native HLS support. Native HLS remains the fallback on
+browsers that cannot run hls.js, typically iOS Safari. The library is tuned for
+live radio startup: first-fragment prefetch, lowest start level, a shorter live
+buffer and a conservative initial bandwidth estimate. CMM Radio stays
 capped at its lowest HLS rung so the player does not fetch 720p/1080p video segments.
 
 A browser **offline** notification alone does not interrupt a stream that is already

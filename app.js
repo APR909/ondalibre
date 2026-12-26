@@ -395,11 +395,13 @@
   // Retries are bounded: never hammer a broadcaster, and never restart after
   // an explicit Stop, a system Pause, or a station switch.
   const RETRY_DELAYS_MS = [2000, 5000, 10000, 20000, 30000];
-  // First connection: one or two short retries, then a clear error.
-  const INITIAL_RETRY_DELAYS_MS = [2000, 4000];
+  // First connection: one short retry, then a clear error. A stalled start
+  // must fail in well under 15 s instead of waiting through three 9 s attempts.
+  const INITIAL_RETRY_DELAYS_MS = [1500];
   // Give slow mobile connections time to refill before replacing the stream.
   const BUFFER_TIMEOUT_MS = 30000;
-  const INITIAL_CONNECTION_TIMEOUT_MS = 9000;
+  const INITIAL_CONNECTION_TIMEOUT_MS = 8000;
+  const INITIAL_RETRY_TIMEOUT_MS = 4000;
   const RESUME_TIMEOUT_MS = 30000;
   const STABLE_PLAY_MS = 60000;
   const FATAL_HTTP_STATUSES = new Set([403, 404, 410]);
@@ -457,7 +459,8 @@
     return heardAudio ? RETRY_DELAYS_MS : INITIAL_RETRY_DELAYS_MS;
   }
   function connectionTimeoutMs() {
-    return heardAudio ? RESUME_TIMEOUT_MS : INITIAL_CONNECTION_TIMEOUT_MS;
+    if (heardAudio) return RESUME_TIMEOUT_MS;
+    return retryCount > 0 ? INITIAL_RETRY_TIMEOUT_MS : INITIAL_CONNECTION_TIMEOUT_MS;
   }
   function hlsHttpStatus(data) {
     if (!data || typeof data !== "object") return 0;
@@ -468,9 +471,9 @@
     return Number.isInteger(xhrStatus) ? xhrStatus : 0;
   }
   function fatalHttpMessage(status) {
-    if (status === 403) return "Emisión no autorizada. Pulsa Reproducir.";
-    if (status === 410) return "Emisión retirada. Pulsa Reproducir.";
-    return "Emisión no encontrada. Pulsa Reproducir.";
+    if (status === 403) return "No autorizada. Pulsa Play.";
+    if (status === 410) return "Retirada. Pulsa Play.";
+    return "No encontrada. Pulsa Play.";
   }
   function capHlsLevel(station) {
     if (!hls || !Number.isInteger(station.hlsMaxLevel) || station.hlsMaxLevel < 0) return;
@@ -569,7 +572,7 @@
 
     const delays = retryDelays();
     if (retryCount >= delays.length) {
-      giveUp(heardAudio ? "Sin señal. Pulsa Reproducir." : "No se pudo conectar. Pulsa Reproducir.");
+      giveUp(heardAudio ? "Sin señal. Pulsa Play." : "Sin conexión. Pulsa Play.");
       return;
     }
     const delay = delays[retryCount++];
@@ -577,11 +580,11 @@
     state = "retrying"; // ignore pause events caused by disposing the old stream
     teardown();
     if (navigator.onLine === false) {
-      setState("retrying", "Sin Internet · esperando conexión");
+      setState("retrying", "Sin Internet");
       return; // the online event will retry immediately
     }
     const seconds = Math.round(delay / 1000);
-    setState("retrying", "Reconectando " + retryCount + "/" + delays.length + " · " + seconds + " s");
+    setState("retrying", "Reintento " + retryCount + "/" + delays.length + " · " + seconds + " s");
     retryTimer = setTimeout(() => {
       retryTimer = 0;
       if (!wantsPlayback || state !== "retrying" || current !== station) return;
@@ -610,20 +613,24 @@
       scheduleRetry();
       return;
     }
-    setState("connecting", recovering ? "Reconectando… (" + retryCount + "/" + retryDelays().length + ")" : null);
+    setState("connecting", recovering ? "Reintento " + retryCount + "/" + retryDelays().length : null);
 
-    // Prefer a continuous MP3/AAC alternative when native HLS is unavailable.
+    // Prefer a continuous MP3/AAC alternative when playback would otherwise
+    // go through hls.js, which can be suspended while the page is hidden.
+    // canPlayType("…mpegurl") is no longer a reliable native-HLS signal:
+    // desktop Chrome/Edge now return "maybe" even though MSE/hls.js works.
     const nativeHls = !!audio.canPlayType("application/vnd.apple.mpegurl");
+    const hlsJsSupported = !!(window.Hls && window.Hls.isSupported());
     const originalHls = station.type === "hls" || /\.m3u8(\?|$)/i.test(station.url);
-    const useContinuous = allowContinuous && !continuousFallbackFailed && originalHls && !nativeHls
+    const useContinuous = allowContinuous && !continuousFallbackFailed && originalHls
+      && (hlsJsSupported || !nativeHls)
       && typeof station.backgroundUrl === "string" && isHttpUrl(station.backgroundUrl)
       && !/\.m3u8(\?|$)/i.test(station.backgroundUrl);
     const streamUrl = useContinuous ? station.backgroundUrl : station.url;
     const isHls = originalHls && !useContinuous;
-    // Quality-capped stations need hls.js even when the browser can play HLS
-    // natively; Safari/iOS still fall back to native HLS if MSE is unavailable.
-    const preferHlsJs = Number.isInteger(station.hlsMaxLevel) && station.hlsMaxLevel >= 0;
-    const useHlsJs = isHls && window.Hls && window.Hls.isSupported() && (!nativeHls || preferHlsJs);
+    // Prefer hls.js whenever MSE is available. Native HLS is only a fallback
+    // for browsers that cannot run hls.js, typically iOS Safari.
+    const useHlsJs = isHls && hlsJsSupported;
 
     const fail = (hlsError) => {
       if (me !== attempt || !wantsPlayback || state === "paused") return;
@@ -653,7 +660,7 @@
           wantsPlayback = false;
           clearPlaybackTimers();
           needsGesture = true;
-          setState("paused", "Pulsa Reproducir otra vez");
+          setState("paused", "Pulsa Play otra vez");
           return;
         }
         fail();
@@ -682,7 +689,9 @@
       if (document.hidden) return; // Android may suspend JavaScript in background
       fail();
     }, connectionTimeoutMs());
-    if (isHls) probeHlsStatus(streamUrl, me);
+    // hls.js already reports HTTP status on ERROR events. Probe only when
+    // the browser is using native HLS, which cannot expose those codes.
+    if (isHls && !useHlsJs) probeHlsStatus(streamUrl, me);
     if (useHlsJs) {
       hls = new window.Hls(HLS_LIVE_CONFIG);
       const instance = hls;
@@ -749,7 +758,7 @@
         wantsPlayback = false;
         clearPlaybackTimers();
         needsGesture = true;
-        setState("paused", "Pulsa Reproducir otra vez");
+        setState("paused", "Pulsa Play otra vez");
       } else {
         scheduleRetry();
       }
@@ -835,7 +844,7 @@
     if (!wantsPlayback || !current) return;
     if (state === "retrying") {
       clearTimeout(retryTimer); retryTimer = 0;
-      setState("retrying", "Sin Internet · esperando conexión");
+      setState("retrying", "Sin Internet");
     }
     // navigator.onLine is only a connectivity hint, not proof that a media
     // connection failed. Keep any playing stream alive until it actually errors.
