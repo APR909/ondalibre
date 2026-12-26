@@ -60,7 +60,7 @@ Play attempts to resume the existing element without recreating the stream. Expl
 releases it. Where supported, the experimental Audio Session API is configured for `playback`.
 The lock-screen media metadata is registered before starting playback.
 
-On Android, Chrome and other browsers that play HLS through hls.js, **Radio Nacional**, **Radio 5** and **Onda Cero**
+On Android, Chrome and other browsers that play HLS through hls.js, **Radio Nacional**, **Radio 5**, **Onda Cero** and **Rock FM**
 prefer published continuous MP3/AAC streams, because hls.js needs ongoing JavaScript to fetch
 segments and may stop when the browser is backgrounded. The original HLS stream is retried if the
 alternative fails. The Radio Nacional / Radio 5 MP3 sources include **Andalusian territorial
@@ -75,8 +75,9 @@ may remain unreliable in the background on browsers that rely on hls.js.
 - **iPhone:** try the same station in Safari before testing the home-screen web app. Safari/WebKit
   may suspend web-app audio and has had PWA audio regressions in iOS 26. There is no universal
   permission switch in a web manifest to enable iOS background execution.
-- Compare **Rock FM** (direct MP3) with **Radio Nacional** (native HLS on iOS Safari; continuous MP3
-  on browsers that play HLS through hls.js). This separates stream-format issues from device restrictions.
+- Compare **Kiss FM** (direct MP3) with **Radio Nacional** (native HLS on iOS Safari; continuous MP3
+  on browsers that play HLS through hls.js). **Rock FM** uses the same HLS-plus-continuous-MP3 pattern
+  as Radio Nacional on those browsers. This separates stream-format issues from device restrictions.
 
 **No browser-only solution can guarantee uninterrupted locked-screen audio on every device.**
 For guaranteed native background execution on iOS, the app would need to be packaged as a native
@@ -343,7 +344,8 @@ After audio has already played, reconnect delays increase through **2, 5, 10, 20
 (maximum five retries). The first connection uses an **8-second timeout**, one brief retry
 (**1.5 s**) with a **4-second** second attempt, and then a clear error, so a stalled start
 fails in under 15 seconds. Clear fatal manifest errors (**403**, **404**, **410**)
-stop immediately without that backoff. Timeouts are deferred while the page is hidden.
+stop immediately without that backoff. Native HLS confirms a **404** or **405**
+HEAD response with GET, because some live CDNs reject HEAD even when the playlist is available. Timeouts are deferred while the page is hidden.
 If the station still fails, the player shows a Spanish error such as
 **Sin conexión. Pulsa Play.**, **No encontrada. Pulsa Play.**
 or **Sin señal. Pulsa Play.** and stops automatically retrying.

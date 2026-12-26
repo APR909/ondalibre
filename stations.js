@@ -19,7 +19,7 @@
  *
  * Original URLs were reviewed on 2026-11-14. New entries are sourced from
  * published station directories; playback and CORS need browser verification.
- * Kiss FM uses a temporary signed URL and the browser's no-CORS media mode.
+ * Kiss FM uses the official direct MP3 and the browser's no-CORS media mode.
  */
 window.STATIONS = [
   { id: "rne", name: "Radio Nacional", desc: "Información y magacines de la radio pública estatal",
@@ -109,17 +109,18 @@ window.STATIONS = [
     logo: "https://graph.facebook.com/CADENA100/picture?width=200&height=200",
     site: "https://www.cadena100.es/" },
   { id: "rockfm", name: "Rock FM", desc: "Clásicos del rock",
-    tags: ["Música", "Rock"], genre: "Rock", type: "audio",
-    url: "https://rockfm-cope-rrcast.flumotion.com/cope/rockfm.mp3",
+    tags: ["Música", "Rock"], genre: "Rock", type: "hls",
+    url: "https://rockfm-cope.flumotion.com/playlist.m3u8",
+    // Continuous MP3 for Chrome/Edge/Android where hls.js may stall in background.
+    backgroundUrl: "https://flucast03-o-cloud.flumotion.com/cope/rockfm.mp3",
     metadataSource: { type: "tuneping", query: "Rock FM", names: ["Rock FM","RockFM"] },
     logo: "https://graph.facebook.com/RockFM/picture?width=200&height=200",
     site: "https://www.rockfm.fm/" },
   { id: "kissfm", name: "Kiss FM", desc: "Grandes éxitos de los 80, 90 y hasta hoy",
     tags: ["Música", "Clásicos"], genre: "Clásicos", type: "audio",
-    // The broadcaster's ad-handler issues a temporary signed streaming URL.
-    // This MP3 endpoint may not expose CORS; ordinary <audio> playback is required.
+    // Official direct MP3. Ordinary <audio> playback does not require CORS.
     cors: "no-cors",
-    url: "https://adhandler.kissfmradio.cires21.com/get_link?url=https://bbkissfm.kissfmradio.cires21.com/bbkissfm.mp3&lang=es",
+    url: "https://bbkissfm.kissfmradio.cires21.com/kissfm.mp3",
     metadataSource: { type: "tuneping", query: "Kiss FM", names: ["Kiss FM","KissFM"] },
     logo: "https://graph.facebook.com/kissfm.es/picture?width=200&height=200",
     site: "https://www.kissfm.es/player/" },

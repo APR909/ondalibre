@@ -96,11 +96,16 @@ async function runReconnectTests(code) {
       addEventListener(name, fn) { (documentListeners[name] ||= []).push(fn); },
       dispatchEvent: ev => signals.push(ev)
     };
-    const fetchMock = (url) => {
+    const fetchMock = (url, init) => {
       fetches++;
+      const method = (init && init.method) || "GET";
+      const status = typeof opts.fetchStatus === "function"
+        ? opts.fetchStatus(method, url)
+        : (opts.fetchStatus || 200);
       return Promise.resolve({
-        status: opts.fetchStatus || 200,
-        url
+        status,
+        url,
+        body: { cancel() {} }
       });
     };
     const mediaSession = { actions: {}, playbackState: "none",
@@ -416,9 +421,18 @@ async function runReconnectTests(code) {
       "403 manifest did not fail immediately");
     const probed = browser({ nativeHls: true, hlsSupported: false, fetchStatus: 404 });
     probed.choose("h");
-    await Promise.resolve(); await Promise.resolve();
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
     assert(probed.kind() === "error" && /No encontrada/.test(probed.status()),
       "Native HLS 404 probe did not fail immediately");
+    const headOnlyMissing = browser({
+      nativeHls: true, hlsSupported: false,
+      fetchStatus: (method) => method === "HEAD" ? 404 : 200
+    });
+    headOnlyMissing.choose("h");
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+    headOnlyMissing.audio.emit("playing");
+    assert(headOnlyMissing.kind() === "live",
+      "HEAD 404 incorrectly killed a native HLS playlist that GET can load");
     const chromeHls = browser({ nativeHls: true, fetchStatus: 404 });
     chromeHls.choose("h");
     await Promise.resolve(); await Promise.resolve();

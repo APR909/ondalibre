@@ -129,6 +129,18 @@ function validateProject() {
         "Unexpected HLS for audio station " + st.id);
     }
   });
+  verify("Kiss FM and Rock FM use the official direct streams", () => {
+    const kiss = stations.find(s => s.id === "kissfm");
+    const rock = stations.find(s => s.id === "rockfm");
+    assert(kiss && kiss.url === "https://bbkissfm.kissfmradio.cires21.com/kissfm.mp3",
+      "Kiss FM is not using the official direct MP3");
+    assert(!/adhandler/i.test(kiss.url), "Kiss FM still uses the ad-handler redirect");
+    assert(rock && rock.type === "hls"
+      && rock.url === "https://rockfm-cope.flumotion.com/playlist.m3u8",
+      "Rock FM is not using the official HLS playlist");
+    assert(rock.backgroundUrl === "https://flucast03-o-cloud.flumotion.com/cope/rockfm.mp3",
+      "Rock FM is missing the continuous Flumotion MP3");
+  });
   verify("CMM Radio stays capped and À Punt uses the live HLS playlist", () => {
     const cmm = stations.find(s => s.id === "cmmradio");
     const apunt = stations.find(s => s.id === "apunt");
@@ -145,7 +157,7 @@ function validateProject() {
       "multimedia.eitb.eus",
       "radio-atres-live.ondacero.es",
       "rtva-live-radio.flumotion.com",
-      "adhandler.kissfmradio.cires21.com"
+      "bbkissfm.kissfmradio.cires21.com"
     ];
     const catalogHosts = new Set(stations.flatMap(s => [s.url, s.backgroundUrl].filter(Boolean).map(u => new URL(u).hostname)));
     for (const host of hosts) {

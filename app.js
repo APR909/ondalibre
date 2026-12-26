@@ -434,24 +434,43 @@
     connectAbort = null;
   }
 
-  // Native HLS cannot expose HTTP status. A parallel manifest HEAD lets a
+  // Native HLS cannot expose HTTP status. A parallel manifest probe lets a
   // dead 403/404/410 playlist fail immediately instead of waiting on <audio>.
   function probeHlsStatus(url, me) {
     abortConnectProbe();
     if (typeof fetch !== "function") return;
     const controller = new AbortController();
     connectAbort = controller;
+    const request = (method) => fetch(url, {
+      method, mode: "cors", credentials: "omit",
+      cache: "no-store", signal: controller.signal
+    });
+    const finish = () => {
+      if (connectAbort === controller) connectAbort = null;
+    };
+    const stillCurrent = () => me === attempt && wantsPlayback && !heardAudio && state !== "paused";
+    const failIfDead = (status) => {
+      if (stillCurrent() && FATAL_HTTP_STATUSES.has(status)) giveUp(fatalHttpMessage(status));
+    };
     // HEAD avoids downloading the playlist twice and sidesteps gzip races
     // with the player when the listener switches stations quickly.
-    fetch(url, {
-      method: "HEAD", mode: "cors", credentials: "omit",
-      cache: "no-store", signal: controller.signal
-    }).then((response) => {
-      if (connectAbort === controller) connectAbort = null;
-      if (me !== attempt || !wantsPlayback || heardAudio || state === "paused") return;
-      if (FATAL_HTTP_STATUSES.has(response.status)) giveUp(fatalHttpMessage(response.status));
+    request("HEAD").then((response) => {
+      if (!stillCurrent()) {
+        finish();
+        return;
+      }
+      // Some live CDNs answer HEAD with 404/405 even when GET returns the playlist.
+      if (response.status === 404 || response.status === 405) {
+        return request("GET").then((getResponse) => {
+          finish();
+          try { getResponse.body && getResponse.body.cancel && getResponse.body.cancel(); } catch { /* ignore */ }
+          failIfDead(getResponse.status);
+        });
+      }
+      finish();
+      failIfDead(response.status);
     }).catch(() => {
-      if (connectAbort === controller) connectAbort = null;
+      finish();
     });
   }
 
