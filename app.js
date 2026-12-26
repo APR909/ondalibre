@@ -9,6 +9,23 @@
   const $ = (sel) => document.querySelector(sel);
   const root = document.documentElement;
   const audio = $("#audio");
+  const i18n = () => window.OndaI18n;
+  function t(key, fallback, vars) {
+    if (i18n()) return i18n().t(key, typeof fallback === "object" ? fallback : vars);
+    const text = typeof fallback === "string" ? fallback : key;
+    const values = typeof fallback === "object" ? fallback : vars;
+    return values ? String(text).replace(/\{(\w+)\}/g, (_, name) =>
+      values[name] != null ? String(values[name]) : "") : text;
+  }
+  const stationDesc = (station) => i18n() ? i18n().stationDesc(station)
+    : ((station && station.desc) || "Añadida por ti");
+  const stationGenre = (station) => i18n() ? i18n().stationGenre(station)
+    : ((station && station.genre) || "Personalizadas");
+  const stationTags = (station) => i18n() ? i18n().stationTags(station)
+    : ((station && station.tags) || []);
+  const genreLabel = (genre) => i18n() ? i18n().genreLabel(genre) : genre;
+  const regionLabel = (region) => i18n() ? i18n().regionLabel(region)
+    : (REGION_LABELS[region] || region);
 
   // Where supported (notably newer Safari), mark this page as a long-running
   // media player rather than transient sound. Unsupported browsers ignore it.
@@ -138,7 +155,8 @@
       if (a.dataset.nav === view) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
     });
-    document.title = ({ about: "Acerca de", "stats-radios": "Mis radios",
+    if (i18n()) i18n().applyMeta();
+    else document.title = ({ about: "Acerca de", "stats-radios": "Mis radios",
       "stats-genres": "Mis géneros", home: "Radio en directo" })[view] + " · OndaLibre";
     window.scrollTo(0, 0);
   }
@@ -155,8 +173,10 @@
     "Murcia": "Región de Murcia", "Castilla y León": "Castilla y León"
   };
   const QUICK_FILTERS = [
-    { id: "all", title: "Todas" }, { id: "music", title: "Música" },
-    { id: "news", title: "Noticias" }, { id: "granada", title: "Granada" }
+    { id: "all", key: "filter.chipAll", title: "Todas" },
+    { id: "music", key: "filter.chipMusic", title: "Música" },
+    { id: "news", key: "filter.chipNews", title: "Noticias" },
+    { id: "granada", key: "filter.chipGranada", title: "Granada" }
   ];
 
   // Accents are ignored for search only; visible station names are unchanged.
@@ -192,9 +212,12 @@
       if (contentFilter !== "all" && stationType(station) !== contentFilter) return false;
       if (genreFilter !== "all" && station.genre !== genreFilter) return false;
       if (!matchesRegion(station)) return false;
-      return !q || normalizeSearch([station.name, station.desc, station.genre,
-        REGION_LABELS[stationRegion(station)] || stationRegion(station),
-        ...(station.tags || [])].join(" ")).includes(q);
+      const regionName = stationRegion(station);
+      const haystack = i18n()
+        ? i18n().searchBlob(station, regionName)
+        : [station.name, station.desc, station.genre,
+          REGION_LABELS[regionName] || regionName, ...(station.tags || [])].join(" ");
+      return !q || normalizeSearch(haystack).includes(q);
     });
   }
 
@@ -213,21 +236,21 @@
     const genres = [...new Set(eligible.map((station) => station.genre).filter(Boolean))]
       .sort((a, b) => a.localeCompare(b, "es"));
     if (genreFilter !== "all" && !genres.includes(genreFilter)) genreFilter = "all";
-    fillFilterSelect("#filterGenre", [["all", "Todos los géneros"],
-      ...genres.map((name) => [name, name])], genreFilter);
+    fillFilterSelect("#filterGenre", [["all", t("filter.genreAll", "Todos los géneros")],
+      ...genres.map((name) => [name, genreLabel(name)])], genreFilter);
 
     const regions = [...new Set(all().map(stationRegion))];
-    const choices = [["all", "Todas las zonas"]];
-    if (regions.includes("national")) choices.push(["national", "Ámbito nacional"]);
+    const choices = [["all", t("filter.regionAll", "Todas las zonas")]];
+    if (regions.includes("national")) choices.push(["national", t("filter.national", "Ámbito nacional")]);
     for (const name of Object.keys(REGION_LABELS)
       .filter((name) => regions.includes(name))
       .sort((a, b) => REGION_LABELS[a].localeCompare(REGION_LABELS[b], "es"))) {
-      choices.push([name, REGION_LABELS[name]]);
+      choices.push([name, regionLabel(name)]);
       if (name === "Andalucía" && all().some((s) => (s.tags || []).includes("Granada"))) {
-        choices.push(["granada", "Granada · emisoras locales"]);
+        choices.push(["granada", t("filter.granadaLocal", "Granada · emisoras locales")]);
       }
     }
-    if (regions.includes("custom")) choices.push(["custom", "Mis emisoras"]);
+    if (regions.includes("custom")) choices.push(["custom", t("filter.custom", "Mis emisoras")]);
     if (regionFilter !== "all" && !choices.some(([value]) => value === regionFilter)) {
       regionFilter = "all";
     }
@@ -259,8 +282,8 @@
     $("#clearFilters").hidden = isUnfiltered();
     const maximum = all().length;
     $("#filterCount").textContent = isUnfiltered()
-      ? maximum + " emisoras disponibles"
-      : "Mostrando " + total + " de " + maximum + " emisoras";
+      ? t("filter.available", "{count} emisoras disponibles", { count: maximum })
+      : t("filter.showing", "Mostrando {shown} de {total} emisoras", { shown: total, total: maximum });
   }
 
   function resetFilters() {
@@ -276,7 +299,8 @@
   function renderChips() {
     $("#chips").replaceChildren(...QUICK_FILTERS.map((item) =>
       el("button", { type: "button", "data-preset": item.id,
-        "aria-pressed": String(item.id === activePreset()), text: item.title })));
+        "aria-pressed": String(item.id === activePreset()),
+        text: t(item.key, item.title) })));
   }
 
   function renderList() {
@@ -288,21 +312,26 @@
           stationArtwork(s),
           el("span", { class: "st-txt" },
             el("span", { class: "st-name", text: s.name }),
-            el("span", { class: "st-desc", text: s.desc || "Añadida por ti" })),
+            el("span", { class: "st-desc", text: stationDesc(s) })),
           el("span", { class: "st-tags" })));
       if (s.site && isHttpUrl(s.site)) {
         li.append(el("a", { class: "ico", href: s.site, target: "_blank", rel: "noopener noreferrer",
-          "aria-label": `Web oficial de ${s.name}`, title: "Web oficial" }, icon("i-out")));
+          "aria-label": t("list.siteAria", "Web oficial de {name}", { name: s.name }),
+          title: t("list.siteTitle", "Web oficial") }, icon("i-out")));
       }
       if (isCustom(s)) {
-        li.append(el("button", { type: "button", class: "ico st-del", "aria-label": `Quitar ${s.name}`, title: "Quitar" }, icon("i-x")));
+        li.append(el("button", { type: "button", class: "ico st-del",
+          "aria-label": t("list.removeAria", "Quitar {name}", { name: s.name }),
+          title: t("list.removeTitle", "Quitar") }, icon("i-x")));
       }
       li.append(el("button", { type: "button", class: "ico st-fav", "aria-pressed": String(favs.has(s.id)),
-        "aria-label": `Favorita: ${s.name}`, title: "Favorita" }, icon("i-star")));
+        "aria-label": t("list.favAria", "Favorita: {name}", { name: s.name }),
+        title: t("list.favTitle", "Favorita") }, icon("i-star")));
       return li;
     });
     $("#list").replaceChildren(...(items.length ? items :
-      [el("li", { class: "empty", text: "No hay emisoras con estos filtros. Prueba otra selección o pulsa «Limpiar filtros»." })]));
+      [el("li", { class: "empty", text: t("list.empty",
+        "No hay emisoras con estos filtros. Prueba otra selección o pulsa «Limpiar filtros».") })]));
     syncList();
     syncFilters(items.length);
   }
@@ -312,13 +341,13 @@
   const QUICK_LIMIT = 6;
 
   function quickStatus(station) {
-    if (!current || current.id !== station.id) return station.genre || "Radio en directo";
-    if (state === "live") return "En directo";
-    if (state === "paused") return "En pausa";
-    if (state === "connecting") return "Conectando…";
-    if (state === "retrying") return "Reconectando…";
-    if (state === "buffering") return "Cargando…";
-    return station.genre || "Radio en directo";
+    if (!current || current.id !== station.id) return stationGenre(station) || t("player.liveRadio", "Radio en directo");
+    if (state === "live") return t("player.live", "En directo");
+    if (state === "paused") return t("player.paused", "Pausado");
+    if (state === "connecting") return t("player.connecting", "Conectando…");
+    if (state === "retrying") return t("player.retrying", "Reconectando…");
+    if (state === "buffering") return t("player.buffering", "Cargando…");
+    return stationGenre(station) || t("player.liveRadio", "Radio en directo");
   }
 
   function quickButton(station) {
@@ -342,9 +371,9 @@
       ? items.slice(0, QUICK_LIMIT).map(quickButton)
       : [el("p", { class: "personal-empty", text: message })];
     $("#personalFavorites").replaceChildren(...makeItems(favorites,
-      "Marca una emisora con la estrella para acceder a ella directamente."));
+      t("personal.favEmptyJs", "Marca una emisora con la estrella para acceder a ella directamente.")));
     $("#personalRecents").replaceChildren(...makeItems(recentStations,
-      "Las radios que escuches aparecerán aquí."));
+      t("personal.recentsEmptyJs", "Las radios que escuches aparecerán aquí.")));
     $("#personalShowFavorites").hidden = favorites.length === 0;
     $("#personalClearRecents").hidden = recents.length === 0;
     syncPersonal();
@@ -359,7 +388,8 @@
       const isCurrent = !!current && current.id === station.id;
       const busy = isCurrent && ["live", "connecting", "buffering", "retrying"].includes(state);
       button.setAttribute("data-active", String(isCurrent));
-      button.setAttribute("aria-label", (busy ? "Detener " : "Reproducir ") + station.name);
+      button.setAttribute("aria-label", t(busy ? "quick.stop" : "quick.play",
+        (busy ? "Detener " : "Reproducir ") + "{name}", { name: station.name }));
       button.querySelector(".personal-quick-icon use").setAttribute("href",
         busy ? "#i-stop" : "#i-play");
       button.querySelector(".personal-quick-sub").textContent = quickStatus(station);
@@ -386,8 +416,9 @@
       li.classList.toggle("is-current", isCur);
       li.classList.toggle("is-live", live);
       li.querySelector(".st-main use").setAttribute("href", busy ? "#i-stop" : "#i-play");
-      li.querySelector(".st-main").setAttribute("aria-label", `${busy ? "Detener" : "Reproducir"} ${s.name}`);
-      li.querySelector(".st-tags").textContent = live ? "En directo" : (s.tags || []).join(" · ");
+      li.querySelector(".st-main").setAttribute("aria-label",
+        t(busy ? "list.stopAria" : "list.playAria", `${busy ? "Detener" : "Reproducir"} {name}`, { name: s.name }));
+      li.querySelector(".st-tags").textContent = live ? t("list.live", "En directo") : stationTags(s).join(" · ");
     });
   }
 
@@ -490,9 +521,9 @@
     return Number.isInteger(xhrStatus) ? xhrStatus : 0;
   }
   function fatalHttpMessage(status) {
-    if (status === 403) return "No autorizada. Pulsa Play.";
-    if (status === 410) return "Retirada. Pulsa Play.";
-    return "No encontrada. Pulsa Play.";
+    if (status === 403) return "player.forbiddenPlay";
+    if (status === 410) return "player.gonePlay";
+    return "player.missingPlay";
   }
   function capHlsLevel(station) {
     if (!hls || !Number.isInteger(station.hlsMaxLevel) || station.hlsMaxLevel < 0) return;
@@ -524,20 +555,38 @@
     }));
   }
 
-  function setState(next, label) {
+  const LABEL_FALLBACK = {
+    "player.offline": "Sin Internet",
+    "player.retry": "Reintento {n}/{total} · {seconds} s",
+    "player.retryShort": "Reintento {n}/{total}",
+    "player.tapAgain": "Pulsa Play otra vez",
+    "player.resuming": "Reanudando…",
+    "player.buffering": "Cargando…",
+    "player.noSignalPlay": "Sin señal. Pulsa Play.",
+    "player.noConnectionPlay": "Sin conexión. Pulsa Play.",
+    "player.forbiddenPlay": "No autorizada. Pulsa Play.",
+    "player.gonePlay": "Retirada. Pulsa Play.",
+    "player.missingPlay": "No encontrada. Pulsa Play."
+  };
+  let stateLabelKey = "";
+  let stateLabelVars = null;
+  function setState(next, labelKey, vars) {
     state = next;
     const labels = {
-      idle: "Parado", connecting: "Conectando…", buffering: "Cargando…",
-      retrying: "Reconectando…", live: "En directo",
-      paused: "Pausado", error: "Sin señal"
+      idle: t("player.idle", "Parado"), connecting: t("player.connecting", "Conectando…"),
+      buffering: t("player.buffering", "Cargando…"), retrying: t("player.retrying", "Reconectando…"),
+      live: t("player.live", "En directo"), paused: t("player.paused", "Pausado"),
+      error: t("player.error", "Sin señal")
     };
+    stateLabelKey = labelKey || "";
+    stateLabelVars = vars || null;
     const st = $("#nowState");
-    st.textContent = label || labels[next];
+    st.textContent = labelKey ? t(labelKey, LABEL_FALLBACK[labelKey] || labelKey, vars) : labels[next];
     st.dataset.kind = next;
     $(".player").dataset.playing = String(next === "live" && !audio.paused);
     const busy = ["live", "connecting", "buffering", "retrying"].includes(next);
     $("#playIco").setAttribute("href", busy ? "#i-stop" : "#i-play");
-    $("#play").setAttribute("aria-label", busy ? "Detener" : "Reproducir");
+    $("#play").setAttribute("aria-label", busy ? t("player.stop", "Detener") : t("player.play", "Reproducir"));
     if ("mediaSession" in navigator) {
       // A transient buffer should not falsely tell Android that the user paused.
       navigator.mediaSession.playbackState = ["live", "buffering"].includes(next) && !audio.paused
@@ -576,11 +625,11 @@
     playerArt.hidden = false;
   }
 
-  function giveUp(label) {
+  function giveUp(labelKey) {
     wantsPlayback = false;
     retryCount = 0;
     teardown();
-    setState("error", label);
+    setState("error", labelKey);
   }
 
   function scheduleRetry() {
@@ -591,7 +640,7 @@
 
     const delays = retryDelays();
     if (retryCount >= delays.length) {
-      giveUp(heardAudio ? "Sin señal. Pulsa Play." : "Sin conexión. Pulsa Play.");
+      giveUp(heardAudio ? "player.noSignalPlay" : "player.noConnectionPlay");
       return;
     }
     const delay = delays[retryCount++];
@@ -599,11 +648,12 @@
     state = "retrying"; // ignore pause events caused by disposing the old stream
     teardown();
     if (navigator.onLine === false) {
-      setState("retrying", "Sin Internet");
+      setState("retrying", "player.offline");
       return; // the online event will retry immediately
     }
     const seconds = Math.round(delay / 1000);
-    setState("retrying", "Reintento " + retryCount + "/" + delays.length + " · " + seconds + " s");
+    setState("retrying", "player.retry",
+      { n: retryCount, total: delays.length, seconds });
     retryTimer = setTimeout(() => {
       retryTimer = 0;
       if (!wantsPlayback || state !== "retrying" || current !== station) return;
@@ -632,7 +682,8 @@
       scheduleRetry();
       return;
     }
-    setState("connecting", recovering ? "Reintento " + retryCount + "/" + retryDelays().length : null);
+    setState("connecting", recovering ? "player.retryShort" : null,
+      recovering ? { n: retryCount, total: retryDelays().length } : null);
 
     // Prefer a continuous MP3/AAC alternative when playback would otherwise
     // go through hls.js, which can be suspended while the page is hidden.
@@ -679,7 +730,7 @@
           wantsPlayback = false;
           clearPlaybackTimers();
           needsGesture = true;
-          setState("paused", "Pulsa Play otra vez");
+          setState("paused", "player.tapAgain");
           return;
         }
         fail();
@@ -692,7 +743,7 @@
     if ("mediaSession" in navigator && window.MediaMetadata) {
       try {
         navigator.mediaSession.metadata = new MediaMetadata({
-          title: station.name, artist: "En directo", album: "OndaLibre",
+          title: station.name, artist: t("player.live", "En directo"), album: "OndaLibre",
           artwork: [192, 512].map((n) => ({
             src: new URL("assets/icon-" + n + ".png", document.baseURI).href,
             sizes: n + "x" + n, type: "image/png"
@@ -766,7 +817,7 @@
     needsGesture = false;
     const me = attempt;
     clearPlaybackTimers();
-    setState("connecting", "Reanudando…");
+    setState("connecting", "player.resuming");
     timer = setTimeout(() => {
       timer = 0;
       if (me === attempt && wantsPlayback && state === "connecting" && !document.hidden) scheduleRetry();
@@ -777,7 +828,7 @@
         wantsPlayback = false;
         clearPlaybackTimers();
         needsGesture = true;
-        setState("paused", "Pulsa Play otra vez");
+        setState("paused", "player.tapAgain");
       } else {
         scheduleRetry();
       }
@@ -808,7 +859,7 @@
     // Repeated "waiting" events must not postpone an existing deadline.
     if (state === "buffering" && stallTimer) return;
     bufferStartPosition = mediaPosition();
-    setState("buffering", "Cargando…");
+    setState("buffering", "player.buffering");
     clearTimeout(stallTimer);
     stallTimer = setTimeout(() => {
       stallTimer = 0;
@@ -863,7 +914,7 @@
     if (!wantsPlayback || !current) return;
     if (state === "retrying") {
       clearTimeout(retryTimer); retryTimer = 0;
-      setState("retrying", "Sin Internet");
+      setState("retrying", "player.offline");
     }
     // navigator.onLine is only a connectivity hint, not proof that a media
     // connection failed. Keep any playing stream alive until it actually errors.
@@ -911,7 +962,7 @@
     } else if (e.target.closest(".st-del")) {
       if (current && current.id === s.id) {
         stop(); current = null; $("#play").disabled = true;
-        $("#nowName").textContent = "Elige una emisora";
+        $("#nowName").textContent = t("player.choose", "Elige una emisora");
         $("#nowArt").replaceChildren(); $("#nowArt").hidden = true;
       }
       custom = custom.filter((x) => x.id !== s.id);
@@ -1025,8 +1076,8 @@
     if (!e.submitter || e.submitter.value !== "ok") return;      // cancelled
     const name = fName.value.trim(), url = fUrl.value.trim();
     let problem = "";
-    if (!isHttpUrl(url)) problem = "La dirección debe empezar por https:// o http://";
-    else if (location.protocol === "https:" && url.startsWith("http://")) problem = "Los navegadores bloquean emisiones http:// en páginas https://. Busca una dirección https://";
+    if (!isHttpUrl(url)) problem = t("dialog.badUrl", "La dirección debe empezar por https:// o http://");
+    else if (location.protocol === "https:" && url.startsWith("http://")) problem = t("dialog.httpBlocked", "Los navegadores bloquean emisiones http:// en páginas https://. Busca una dirección https://");
     if (problem || !name) {
       e.preventDefault();
       fUrl.setCustomValidity(problem);
@@ -1041,6 +1092,17 @@
     connect(st);
   });
 
+  function refreshLanguage() {
+    renderFilterOptions();
+    renderChips();
+    renderList();
+    renderPersonal();
+    if (!current) $("#nowName").textContent = t("player.choose", "Elige una emisora");
+    setState(state, stateLabelKey || null, stateLabelVars);
+    route();
+  }
+  document.addEventListener("ondalibre:lang", refreshLanguage);
+
   /* ---------- boot ---------- */
   syncTheme();
   route();
@@ -1049,5 +1111,7 @@
   renderList();
   const last = all().find((s) => s.id === load(KEY.last, null));
   if (last) { select(last); syncList(); }
+  else $("#nowName").textContent = t("player.choose", "Elige una emisora");
+  setState(state);
   renderPersonal();
 })();

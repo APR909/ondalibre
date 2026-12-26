@@ -10,6 +10,14 @@
   const detailEl = document.getElementById("nowPlayingDetail");
   const audio = document.getElementById("audio");
   if (!titleEl || !detailEl || !audio) return;
+  const t = (key, fallback, vars) => {
+    if (window.OndaI18n) return window.OndaI18n.t(key, vars);
+    return vars ? String(fallback).replace(/\{(\w+)\}/g, (_, name) =>
+      vars[name] != null ? String(vars[name]) : "") : fallback;
+  };
+  const genreLabel = (genre) => window.OndaI18n ? window.OndaI18n.genreLabel(genre) : genre;
+  const stationDesc = (station) => window.OndaI18n ? window.OndaI18n.stationDesc(station)
+    : (station && station.desc) || t("player.liveRadio", "Radio en directo");
 
   const musicGenres = new Set(["Pop", "Rock", "Clásica", "Clásicos",
     "Música", "Música en español", "Alternativa", "Flamenco", "Reguetón",
@@ -37,7 +45,7 @@
     titleEl.textContent = line;
     titleEl.title = line;
     detailEl.textContent = subline;
-    detailEl.title = provider ? subline + " · Datos: " + provider : subline;
+    detailEl.title = provider ? subline + " · " + t("now.data", "Datos: {provider}", { provider }) : subline;
   }
 
   function musical(station) {
@@ -47,15 +55,16 @@
 
   function summary(station) {
     if (musical(station)) return {
-      title: station.genre === "Clásica" ? "Música clásica en directo" : "Música en directo",
-      detail: (station.genre && station.genre !== "Otros" ? station.genre + " · " : "")
-        + "Canción no disponible"
+      title: station.genre === "Clásica" ? t("now.classicalLive", "Música clásica en directo")
+        : t("now.musicLive", "Música en directo"),
+      detail: (station.genre && station.genre !== "Otros" ? genreLabel(station.genre) + " · " : "")
+        + t("now.songUnavailable", "Canción no disponible")
     };
     if (station.genre === "Noticias") return {
-      title: "Noticias y programas", detail: "Información en directo"
+      title: t("now.news", "Noticias y programas"), detail: t("now.newsLive", "Información en directo")
     };
-    return { title: "Programación en directo",
-      detail: clean(station.desc, "Radio en directo", 100) };
+    return { title: t("now.programmeLive", "Programación en directo"),
+      detail: clean(stationDesc(station), t("player.liveRadio", "Radio en directo"), 100) };
   }
 
   function fallback(station) {
@@ -219,7 +228,7 @@
       if (!relevant(station, seq)) return;
       if (track) {
         show(track.title, track.artist,
-          station.nowPlayingApi ? "Emisora" : "Tuneping");
+          station.nowPlayingApi ? t("now.providerStation", "Emisora") : "Tuneping");
       } else fallback(station);
     } catch (error) {
       if (!relevant(station, seq)) return;
@@ -248,7 +257,7 @@
     const station = event.detail && event.detail.station;
     if (!station) {
       selected = null; live = false;
-      show("Selecciona una radio", "Información de la emisión");
+      show(t("now.pick", "Selecciona una radio"), t("now.info", "Información de la emisión"));
       return;
     }
 
@@ -256,13 +265,13 @@
     live = !!event.detail.playing && !audio.paused;
     const kind = document.getElementById("nowState")?.dataset.kind;
     if (!live) {
-      if (kind === "paused") show("Emisión en pausa", selected.name);
-      else if (kind === "retrying") show("Reconectando…", selected.name);
-      else if (kind === "buffering") show("Recuperando…", selected.name);
-      else if (kind === "connecting") show("Conectando…", selected.name);
-      else if (kind === "error") show("No hay señal", "Comprueba la emisión");
-      else if (kind === "live") show("Recuperando el audio…", selected.name);
-      else show("Emisión detenida", selected.name);
+      if (kind === "paused") show(t("now.paused", "Emisión en pausa"), selected.name);
+      else if (kind === "retrying") show(t("player.retrying", "Reconectando…"), selected.name);
+      else if (kind === "buffering") show(t("now.recovering", "Recuperando…"), selected.name);
+      else if (kind === "connecting") show(t("player.connecting", "Conectando…"), selected.name);
+      else if (kind === "error") show(t("now.noSignal", "No hay señal"), t("now.checkStream", "Comprueba la emisión"));
+      else if (kind === "live") show(t("now.recoverAudio", "Recuperando el audio…"), selected.name);
+      else show(t("now.stopped", "Emisión detenida"), selected.name);
       return;
     }
     fallback(selected);
@@ -279,6 +288,26 @@
     }
   });
 
-  const lastName = document.getElementById("nowName")?.textContent;
-  if (lastName && lastName !== "Elige una emisora") show("Emisión detenida", lastName);
+  function refreshIdle() {
+    const lastName = document.getElementById("nowName")?.textContent;
+    const choose = t("player.choose", "Elige una emisora");
+    if (!selected) {
+      if (lastName && lastName !== choose && lastName !== "Elige una emisora" && lastName !== "Pick a station") {
+        show(t("now.stopped", "Emisión detenida"), lastName);
+      } else {
+        show(t("now.pick", "Selecciona una radio"), t("now.content", "Contenido de la emisión"));
+      }
+    }
+  }
+
+  document.addEventListener("ondalibre:lang", () => {
+    if (!selected) { refreshIdle(); return; }
+    const kind = document.getElementById("nowState")?.dataset.kind;
+    document.dispatchEvent(new CustomEvent("ondalibre:playback", {
+      detail: { playing: live, station: selected }
+    }));
+    if (!live && kind) { /* playback handler already refreshed labels */ }
+  });
+
+  refreshIdle();
 })();

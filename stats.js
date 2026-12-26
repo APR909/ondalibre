@@ -14,9 +14,16 @@
   const radioTotal = document.getElementById("statsRadiosTotal");
   const genreTotal = document.getElementById("statsGenresTotal");
   const STORAGE_PREFIX = "ondalibre.stats.v1.";
-  const fmtPercent = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
+  const t = (key, fallback, vars) => {
+    if (window.OndaI18n) return window.OndaI18n.t(key, vars);
+    return vars ? String(fallback).replace(/\{(\w+)\}/g, (_, name) =>
+      vars[name] != null ? String(vars[name]) : "") : fallback;
+  };
+  const locale = () => (window.OndaI18n && window.OndaI18n.lang === "en") ? "en-GB" : "es-ES";
+  const fmtPercent = { format: (value) => new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(value) };
   const safeText = (value, fallback, limit) =>
     typeof value === "string" && value.trim() ? value.trim().slice(0, limit) : fallback;
+  const genreLabel = (genre) => window.OndaI18n ? window.OndaI18n.genreLabel(genre) : genre;
   let accountKey = null;
   let stations = Object.create(null); // { stationId: { name, genre, seconds } }
   let playback = null; // last observed station while audio is actually playing
@@ -38,8 +45,8 @@
         if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 315360000) continue;
         Object.defineProperty(result, id, {
           value: {
-            name: safeText(entry.name, "Emisora", 100),
-            genre: safeText(entry.genre, "Otros", 60),
+            name: safeText(entry.name, t("stats.stationFallback", "Emisora"), 100),
+            genre: safeText(entry.genre, t("stats.genreFallback", "Otros"), 60),
             seconds
           },
           writable: true, enumerable: true, configurable: true
@@ -57,7 +64,7 @@
     } catch {
       // Continue showing the in-memory session; storage may be disabled/full.
       document.querySelectorAll(".stats-note").forEach((note) => {
-        note.textContent = "No se pueden guardar las estadísticas en este navegador. Comprueba sus permisos o espacio.";
+        note.textContent = t("stats.storageFail", "No se pueden guardar las estadísticas en este navegador. Comprueba sus permisos o espacio.");
       });
     }
   }
@@ -125,7 +132,8 @@
       track.setAttribute("aria-valuemin", "0");
       track.setAttribute("aria-valuemax", "100");
       track.setAttribute("aria-valuenow", percentage.toFixed(1));
-      track.setAttribute("aria-valuetext", fmtPercent.format(percentage) + " por ciento de las escuchas");
+      track.setAttribute("aria-valuetext", t("stats.percentAria", "{percent} por ciento de las escuchas",
+        { percent: fmtPercent.format(percentage) }));
       const fill = document.createElement("div");
       fill.className = "stats-fill";
       fill.style.width = percentage.toFixed(2) + "%";
@@ -133,7 +141,7 @@
 
       const subtitle = document.createElement("small");
       subtitle.className = "stats-duration";
-      subtitle.textContent = duration(seconds) + " de escucha";
+      subtitle.textContent = t("stats.listened", "{duration} de escucha", { duration: duration(seconds) });
       li.append(heading, track, subtitle);
       container.append(li);
     }
@@ -143,24 +151,24 @@
     if (!accountKey) {
       radioList.replaceChildren();
       genreList.replaceChildren();
-      radioTotal.textContent = "Inicia sesión para consultar tu actividad.";
-      genreTotal.textContent = "Inicia sesión para consultar tu actividad.";
+      radioTotal.textContent = t("stats.needLogin", "Inicia sesión para consultar tu actividad.");
+      genreTotal.textContent = radioTotal.textContent;
       return;
     }
     const rows = Object.values(stations);
     const total = totalSeconds();
-    radioTotal.textContent = total >= 1 ? "Tiempo total escuchado: " + duration(total)
-      : "Todavía no hay escuchas registradas.";
+    radioTotal.textContent = total >= 1 ? t("stats.total", "Tiempo total escuchado: {duration}", { duration: duration(total) })
+      : t("stats.empty", "Todavía no hay escuchas registradas.");
     genreTotal.textContent = radioTotal.textContent;
     renderRanking(radioList, rows.map((x) => ({ name: x.name, seconds: x.seconds })), total,
-      "Empieza a reproducir una radio para ver aquí tus emisoras favoritas.");
+      t("stats.radioEmpty", "Empieza a reproducir una radio para ver aquí tus emisoras favoritas."));
     const groups = Object.create(null);
     for (const row of rows) {
-      const genre = safeText(row.genre, "Otros", 60);
+      const genre = safeText(row.genre, t("stats.genreFallback", "Otros"), 60);
       groups[genre] = (groups[genre] || 0) + row.seconds;
     }
-    renderRanking(genreList, Object.entries(groups).map(([name, seconds]) => ({ name, seconds })), total,
-      "Escucha alguna emisora para conocer los géneros que más utilizas.");
+    renderRanking(genreList, Object.entries(groups).map(([name, seconds]) => ({ name: genreLabel(name), seconds })), total,
+      t("stats.genreEmpty", "Escucha alguna emisora para conocer los géneros que más utilizas."));
   }
 
   // Player publishes both successful playback and buffering/pause/stop events.
@@ -169,8 +177,8 @@
     const detail = event.detail || {};
     const st = detail.station;
     playback = detail.playing && st && typeof st.id === "string" && st.id.length <= 100
-      ? { id: st.id, name: safeText(st.name, "Emisora", 100),
-          genre: safeText(st.genre, "Otros", 60) }
+      ? { id: st.id, name: safeText(st.name, t("stats.stationFallback", "Emisora"), 100),
+          genre: safeText(st.genre, t("stats.genreFallback", "Otros"), 60) }
       : null;
     if (accountKey) { persist(); render(); }
   });
@@ -207,7 +215,7 @@
   document.querySelectorAll("[data-clear-stats]").forEach((button) => {
     button.addEventListener("click", () => {
       if (!accountKey) return;
-      if (!window.confirm("¿Borrar todas las estadísticas de escucha de esta cuenta en este navegador?")) return;
+      if (!window.confirm(t("stats.confirmClear", "¿Borrar todas las estadísticas de escucha de esta cuenta en este navegador?"))) return;
       // Flush previous listening then clear. If audio is playing, new counts
       // start immediately after the reset.
       try { localStorage.removeItem(storageKey()); } catch { /* unavailable */ }
@@ -218,5 +226,6 @@
     });
   });
 
+  document.addEventListener("ondalibre:lang", render);
   render();
 })();
