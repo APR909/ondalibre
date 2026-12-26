@@ -7,7 +7,7 @@ nacionales, autonómicas y locales desde una interfaz rápida y luminosa para m�
 
 - Static files only: no backend, no build step, no required account
 - Personalized home with one-tap favorites and recent stations, stored locally without sign-in
-- No first-party cookies or remote analytics; personal listening history stays on-device. Audio hosts are contacted on playback, logo providers when station images appear, and Google only when the account panel is opened
+- No first-party cookies or remote analytics; personal listening history stays on-device. A few high-traffic stream hosts may be preconnected on page load; other audio hosts are contacted on playback, logo providers when station images appear, and Google only when the account panel is opened
 - Animated mini equalizer in the player while audio is actually playing (respects reduced-motion settings)
 - Compact **Ahora suena** panel: current track title/artist when a supported station provides public data; otherwise an accurate station-category description
 - Optional Google Identity Services sign-in and private listening rankings, saved per account in this browser
@@ -339,11 +339,17 @@ OndaLibre sets no first-party cookies.
 If an active radio encounters a network/media error, a fatal hls.js failure, an unexpected end
 of the stream, or continuous buffering for **30 seconds while the page is visible**,
 OndaLibre attempts a fresh connection only if audio has not made progress.
-Reconnect delays increase through **2, 5, 10, 20 and 30 seconds** (maximum five retries).
-The initial connection also has a **30-second timeout**, deferred while the page is hidden.
-If the station still fails, the
-player shows **Sin señal. Pulsa Reproducir.** and stops automatically retrying.
+After audio has already played, reconnect delays increase through **2, 5, 10, 20 and 30 seconds**
+(maximum five retries). The first connection uses a shorter **9-second timeout** and at most
+two brief retries (**2 s** and **4 s**). Clear fatal manifest errors (**403**, **404**, **410**)
+stop immediately without that backoff. Timeouts are deferred while the page is hidden.
+If the station still fails, the player shows a Spanish error such as
+**No se pudo conectar. Pulsa Reproducir.**, **Emisión no encontrada. Pulsa Reproducir.**
+or **Sin señal. Pulsa Reproducir.** and stops automatically retrying.
 A healthy session that plays uninterrupted for at least 60 seconds resets the retry budget.
+hls.js is tuned for live radio startup: first-fragment prefetch, lowest start level,
+a shorter live buffer and a conservative initial bandwidth estimate. CMM Radio stays
+capped at its lowest HLS rung so the player does not fetch 720p/1080p video segments.
 
 A browser **offline** notification alone does not interrupt a stream that is already
 playing; only a genuine media failure causes it to wait for a new network connection.

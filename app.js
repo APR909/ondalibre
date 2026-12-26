@@ -395,18 +395,92 @@
   // Retries are bounded: never hammer a broadcaster, and never restart after
   // an explicit Stop, a system Pause, or a station switch.
   const RETRY_DELAYS_MS = [2000, 5000, 10000, 20000, 30000];
+  // First connection: one or two short retries, then a clear error.
+  const INITIAL_RETRY_DELAYS_MS = [2000, 4000];
   // Give slow mobile connections time to refill before replacing the stream.
   const BUFFER_TIMEOUT_MS = 30000;
-  const CONNECTION_TIMEOUT_MS = 30000;
+  const INITIAL_CONNECTION_TIMEOUT_MS = 9000;
+  const RESUME_TIMEOUT_MS = 30000;
   const STABLE_PLAY_MS = 60000;
+  const FATAL_HTTP_STATUSES = new Set([403, 404, 410]);
+  // Live radio: start quickly at the lowest rung, stay close to the live edge
+  // and avoid filling a long VOD-style buffer before the first audio.
+  const HLS_LIVE_CONFIG = {
+    startFragPrefetch: true,
+    startLevel: 0,
+    capLevelToPlayerSize: true,
+    liveSyncDurationCount: 2,
+    liveMaxLatencyDurationCount: 5,
+    maxBufferLength: 12,
+    maxMaxBufferLength: 30,
+    abrEwmaDefaultEstimate: 300000
+  };
   let retryCount = 0;
   let retryTimer = 0;
   let stallTimer = 0;
   let wantsPlayback = false;
   let lastPlayingAt = 0;
+  let heardAudio = false;    // true after this station session has produced sound
   let internalPause = false;
   let continuousFallbackFailed = false;
   let bufferStartPosition = null;
+  let connectAbort = null;
+
+  function abortConnectProbe() {
+    if (!connectAbort) return;
+    try { connectAbort.abort(); } catch { /* already aborted */ }
+    connectAbort = null;
+  }
+
+  // Native HLS cannot expose HTTP status. A parallel manifest HEAD lets a
+  // dead 403/404/410 playlist fail immediately instead of waiting on <audio>.
+  function probeHlsStatus(url, me) {
+    abortConnectProbe();
+    if (typeof fetch !== "function") return;
+    const controller = new AbortController();
+    connectAbort = controller;
+    // HEAD avoids downloading the playlist twice and sidesteps gzip races
+    // with the player when the listener switches stations quickly.
+    fetch(url, {
+      method: "HEAD", mode: "cors", credentials: "omit",
+      cache: "no-store", signal: controller.signal
+    }).then((response) => {
+      if (connectAbort === controller) connectAbort = null;
+      if (me !== attempt || !wantsPlayback || heardAudio || state === "paused") return;
+      if (FATAL_HTTP_STATUSES.has(response.status)) giveUp(fatalHttpMessage(response.status));
+    }).catch(() => {
+      if (connectAbort === controller) connectAbort = null;
+    });
+  }
+
+  function retryDelays() {
+    return heardAudio ? RETRY_DELAYS_MS : INITIAL_RETRY_DELAYS_MS;
+  }
+  function connectionTimeoutMs() {
+    return heardAudio ? RESUME_TIMEOUT_MS : INITIAL_CONNECTION_TIMEOUT_MS;
+  }
+  function hlsHttpStatus(data) {
+    if (!data || typeof data !== "object") return 0;
+    const response = data.response;
+    const code = response && (response.code || response.status);
+    if (Number.isInteger(code) && code > 0) return code;
+    const xhrStatus = data.networkDetails && data.networkDetails.status;
+    return Number.isInteger(xhrStatus) ? xhrStatus : 0;
+  }
+  function fatalHttpMessage(status) {
+    if (status === 403) return "Emisión no autorizada. Pulsa Reproducir.";
+    if (status === 410) return "Emisión retirada. Pulsa Reproducir.";
+    return "Emisión no encontrada. Pulsa Reproducir.";
+  }
+  function capHlsLevel(station) {
+    if (!hls || !Number.isInteger(station.hlsMaxLevel) || station.hlsMaxLevel < 0) return;
+    const cap = station.hlsMaxLevel;
+    try {
+      hls.autoLevelCapping = cap;
+      hls.nextLevel = cap;
+      hls.currentLevel = cap;
+    } catch { /* ignore players that cannot lock a quality level */ }
+  }
 
   function clearPlaybackTimers() {
     clearTimeout(timer); timer = 0;
@@ -454,12 +528,13 @@
 
   function teardown() {
     clearPlaybackTimers();
+    abortConnectProbe();
     attempt++;
     audio.onerror = null; // disconnect callbacks from the previous media source
     if (hls) {
       const previous = hls;
       hls = null;
-      previous.destroy();
+      try { previous.destroy(); } catch { /* already torn down */ }
     }
     // A teardown-induced pause must never cancel the pending retry.
     internalPause = true;
@@ -479,19 +554,25 @@
     playerArt.hidden = false;
   }
 
+  function giveUp(label) {
+    wantsPlayback = false;
+    retryCount = 0;
+    teardown();
+    setState("error", label);
+  }
+
   function scheduleRetry() {
     if (!wantsPlayback || !current || state === "retrying") return;
     // A long uninterrupted session counts as a successful recovery. Brief
     // success followed by a new failure still consumes the retry budget.
     if (lastPlayingAt && Date.now() - lastPlayingAt >= STABLE_PLAY_MS) retryCount = 0;
 
-    if (retryCount >= RETRY_DELAYS_MS.length) {
-      wantsPlayback = false;
-      teardown();
-      setState("error", "Sin señal. Pulsa Reproducir.");
+    const delays = retryDelays();
+    if (retryCount >= delays.length) {
+      giveUp(heardAudio ? "Sin señal. Pulsa Reproducir." : "No se pudo conectar. Pulsa Reproducir.");
       return;
     }
-    const delay = RETRY_DELAYS_MS[retryCount++];
+    const delay = delays[retryCount++];
     const station = current;
     state = "retrying"; // ignore pause events caused by disposing the old stream
     teardown();
@@ -500,7 +581,7 @@
       return; // the online event will retry immediately
     }
     const seconds = Math.round(delay / 1000);
-    setState("retrying", "Reconectando " + retryCount + "/" + RETRY_DELAYS_MS.length + " · " + seconds + " s");
+    setState("retrying", "Reconectando " + retryCount + "/" + delays.length + " · " + seconds + " s");
     retryTimer = setTimeout(() => {
       retryTimer = 0;
       if (!wantsPlayback || state !== "retrying" || current !== station) return;
@@ -516,6 +597,7 @@
     if (!recovering) {
       retryCount = 0;
       lastPlayingAt = 0;
+      heardAudio = false;
       continuousFallbackFailed = false;
     }
     wantsPlayback = true;
@@ -528,7 +610,7 @@
       scheduleRetry();
       return;
     }
-    setState("connecting", recovering ? "Reconectando… (" + retryCount + "/" + RETRY_DELAYS_MS.length + ")" : null);
+    setState("connecting", recovering ? "Reconectando… (" + retryCount + "/" + retryDelays().length + ")" : null);
 
     // Prefer a continuous MP3/AAC alternative when native HLS is unavailable.
     const nativeHls = !!audio.canPlayType("application/vnd.apple.mpegurl");
@@ -538,9 +620,19 @@
       && !/\.m3u8(\?|$)/i.test(station.backgroundUrl);
     const streamUrl = useContinuous ? station.backgroundUrl : station.url;
     const isHls = originalHls && !useContinuous;
+    // Quality-capped stations need hls.js even when the browser can play HLS
+    // natively; Safari/iOS still fall back to native HLS if MSE is unavailable.
+    const preferHlsJs = Number.isInteger(station.hlsMaxLevel) && station.hlsMaxLevel >= 0;
+    const useHlsJs = isHls && window.Hls && window.Hls.isSupported() && (!nativeHls || preferHlsJs);
 
-    const fail = () => {
+    const fail = (hlsError) => {
       if (me !== attempt || !wantsPlayback || state === "paused") return;
+      const status = hlsHttpStatus(hlsError);
+      // Dead or blocked manifests should not sit through the long retry chain.
+      if (!heardAudio && FATAL_HTTP_STATUSES.has(status)) {
+        giveUp(fatalHttpMessage(status));
+        return;
+      }
       // Try the broadcaster's original format before consuming a retry.
       if (useContinuous) {
         // A broken MP3/AAC alternative must not be retried before every HLS attempt.
@@ -589,11 +681,20 @@
       if (me !== attempt || !wantsPlayback || state !== "connecting") return;
       if (document.hidden) return; // Android may suspend JavaScript in background
       fail();
-    }, CONNECTION_TIMEOUT_MS);
-    if (isHls && !nativeHls && window.Hls && window.Hls.isSupported()) {
-      hls = new window.Hls();
-      hls.on(window.Hls.Events.ERROR, (_evt, data) => { if (data && data.fatal) fail(); });
-      hls.on(window.Hls.Events.MANIFEST_PARSED, startPlayback);
+    }, connectionTimeoutMs());
+    if (isHls) probeHlsStatus(streamUrl, me);
+    if (useHlsJs) {
+      hls = new window.Hls(HLS_LIVE_CONFIG);
+      const instance = hls;
+      hls.on(window.Hls.Events.ERROR, (_evt, data) => {
+        if (instance !== hls || me !== attempt) return;
+        if (data && data.fatal) fail(data);
+      });
+      hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+        if (instance !== hls || me !== attempt) return;
+        capHlsLevel(station);
+        startPlayback();
+      });
       hls.attachMedia(audio);
       hls.loadSource(streamUrl);
     } else {
@@ -606,6 +707,7 @@
     wantsPlayback = false;
     retryCount = 0;
     lastPlayingAt = 0;
+    heardAudio = false;
     continuousFallbackFailed = false;
     teardown();
     setState("idle");
@@ -640,7 +742,7 @@
     timer = setTimeout(() => {
       timer = 0;
       if (me === attempt && wantsPlayback && state === "connecting" && !document.hidden) scheduleRetry();
-    }, CONNECTION_TIMEOUT_MS);
+    }, connectionTimeoutMs());
     audio.play().catch((err) => {
       if (me !== attempt || !wantsPlayback || (err && err.name === "AbortError")) return;
       if (err && err.name === "NotAllowedError") {
@@ -703,6 +805,7 @@
     // Keep the original start time across brief buffering periods so a
     // long healthy session can reset the retry budget.
     if (!lastPlayingAt || state !== "buffering") lastPlayingAt = Date.now();
+    heardAudio = true;
     rememberRecent(current);
     setState("live");
   });
@@ -745,7 +848,7 @@
       timer = setTimeout(() => {
         timer = 0;
         if (wantsPlayback && me === attempt && state === "connecting") scheduleRetry();
-      }, CONNECTION_TIMEOUT_MS);
+      }, connectionTimeoutMs());
     }
   });
   window.addEventListener("online", () => {
