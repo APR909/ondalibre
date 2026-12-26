@@ -60,7 +60,7 @@ Play attempts to resume the existing element without recreating the stream. Expl
 releases it. Where supported, the experimental Audio Session API is configured for `playback`.
 The lock-screen media metadata is registered before starting playback.
 
-On Android, Chrome and other browsers that play HLS through hls.js, **Radio Nacional**, **Radio 5**, **Onda Cero** and **Rock FM**
+On Android, Chrome and other browsers that play HLS through hls.js, **Radio Nacional**, **Radio 5**, **Onda Cero**, **COPE**, **Cadena 100**, **Rock FM** and **MegaStar FM**
 prefer published continuous MP3/AAC streams, because hls.js needs ongoing JavaScript to fetch
 segments and may stop when the browser is backgrounded. The original HLS stream is retried if the
 alternative fails. The Radio Nacional / Radio 5 MP3 sources include **Andalusian territorial
@@ -76,8 +76,9 @@ may remain unreliable in the background on browsers that rely on hls.js.
   may suspend web-app audio and has had PWA audio regressions in iOS 26. There is no universal
   permission switch in a web manifest to enable iOS background execution.
 - Compare **Kiss FM** (direct MP3) with **Radio Nacional** (native HLS on iOS Safari; continuous MP3
-  on browsers that play HLS through hls.js). **Rock FM** uses the same HLS-plus-continuous-MP3 pattern
-  as Radio Nacional on those browsers. This separates stream-format issues from device restrictions.
+  on browsers that play HLS through hls.js). **COPE**, **Cadena 100**, **Rock FM** and **MegaStar FM**
+  use the same HLS-plus-continuous-MP3 pattern as Radio Nacional on those browsers. This separates
+  stream-format issues from device restrictions.
 
 **No browser-only solution can guarantee uninterrupted locked-screen audio on every device.**
 For guaranteed native background execution on iOS, the app would need to be packaged as a native
