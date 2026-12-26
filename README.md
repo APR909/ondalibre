@@ -6,6 +6,7 @@
 nacionales, autonómicas y locales desde una interfaz rápida y luminosa para móvil y ordenador.
 
 - Static files only: no backend, no build step, no required account
+- Spanish and English interface, with `?lang=en` / `?lang=es` links and a saved ES/EN choice
 - Personalized home with one-tap favorites and recent stations, stored locally without sign-in
 - No first-party cookies or remote analytics; personal listening history stays on-device. A few high-traffic stream hosts may be preconnected on page load; other audio hosts are contacted on playback, logo providers when station images appear, and Google only when the account panel is opened
 - Animated mini equalizer in the player while audio is actually playing (respects reduced-motion settings)
@@ -101,6 +102,7 @@ Any static host works; GitHub Pages is described above.
 | `index.html` | Markup: personalized home, station list, About and stats views, player bar |
 | `styles.css` | All styling; the three themes are custom-property blocks at the top |
 | `theme.js` | Applies the saved theme before first paint |
+| `i18n.js` | Spanish/English UI strings, language detection and the ES/EN switcher |
 | `app.js` | Player logic, personalized home, recent listening history, favourites, custom stations |
 | `stations.js` | The station directory, including external logo URLs — edit this to make it yours |
 | `auth-config.js` | Public Google OAuth web client ID for this deployment |

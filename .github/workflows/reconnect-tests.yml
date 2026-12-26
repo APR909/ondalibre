@@ -23,7 +23,7 @@ jobs:
           node-version: '22'
       - name: Check JavaScript syntax
         run: |
-          for file in app.js stations.js stats.js auth.js auth-config.js now-playing.js theme.js tests/*.cjs playwright.config.cjs; do
+          for file in app.js stations.js stats.js auth.js auth-config.js now-playing.js theme.js i18n.js tests/*.cjs playwright.config.cjs; do
             node --check "$file"
           done
       - name: Run all dependency-free tests

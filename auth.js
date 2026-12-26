@@ -27,24 +27,36 @@
   let profile = null;
   let authSequence = 0; // ignore sign-in callbacks invalidated by sign-out
 
-  function message(value) { status.textContent = value; }
+  function t(key, fallback, vars) {
+    if (window.OndaI18n) return window.OndaI18n.t(key, vars);
+    const text = fallback;
+    return vars ? String(text).replace(/\{(\w+)\}/g, (_, name) =>
+      vars[name] != null ? String(vars[name]) : "") : text;
+  }
+  function locale() { return window.OndaI18n && window.OndaI18n.lang === "en" ? "en" : "es"; }
+  let statusKey = "auth.unconfigured";
+
+  function message(key, fallback) {
+    statusKey = key;
+    status.textContent = t(key, fallback);
+  }
 
   function renderAccount() {
     if (!profile) {
       userPanel.hidden = true;
       buttonHost.hidden = false;
-      summary.textContent = "Iniciar sesión";
-      summary.setAttribute("aria-label", "Cuenta: iniciar sesión con Google");
+      summary.textContent = t("auth.signIn", "Iniciar sesión");
+      summary.setAttribute("aria-label", t("auth.signInAria", "Cuenta: iniciar sesión con Google"));
       return;
     }
-    const name = profile.name || profile.email || "Cuenta de Google";
+    const name = profile.name || profile.email || t("auth.googleAccount", "Cuenta de Google");
     nameEl.textContent = name;
     emailEl.textContent = profile.email || "";
     summary.textContent = name;
-    summary.setAttribute("aria-label", "Cuenta de Google: " + name);
+    summary.setAttribute("aria-label", t("auth.accountAria", "Cuenta de Google: {name}", { name }));
     userPanel.hidden = false;
     buttonHost.hidden = true;
-    message("Tu actividad se guarda para esta cuenta en este navegador. No se sincroniza entre dispositivos.");
+    message("auth.savedLocal", "Tu actividad se guarda para esta cuenta en este navegador. No se sincroniza entre dispositivos.");
   }
 
   // The payload is used only to personalize the UI. Decoding a JWT in the
@@ -75,7 +87,7 @@
         !["accounts.google.com", "https://accounts.google.com"].includes(claims.iss) ||
         !Number.isFinite(claims.exp) || claims.exp * 1000 <= Date.now() ||
         typeof claims.sub !== "string" || !claims.sub) {
-      message("No se pudo leer la respuesta de Google. Inténtalo de nuevo.");
+      message("auth.badCredential", "No se pudo leer la respuesta de Google. Inténtalo de nuevo.");
       return;
     }
     // Profile data is held in memory only; a derived key separates local
@@ -86,7 +98,7 @@
     catch { accountKey = null; }
     if (sequence !== authSequence) return;
     if (!accountKey) {
-      message("Este navegador no permite guardar estadísticas de forma segura. Prueba con HTTPS.");
+      message("auth.noCrypto", "Este navegador no permite guardar estadísticas de forma segura. Prueba con HTTPS.");
       return;
     }
     profile = {
@@ -99,7 +111,7 @@
 
   function renderGoogleButton() {
     if (!window.google || !google.accounts || !google.accounts.id) {
-      message("No se pudo cargar Google Identity Services.");
+      message("auth.sdkMissing", "No se pudo cargar Google Identity Services.");
       return;
     }
     if (!initialized) {
@@ -114,15 +126,15 @@
     buttonHost.replaceChildren();
     google.accounts.id.renderButton(buttonHost, {
       type: "standard", theme: "outline", size: "large", shape: "rectangular",
-      text: "signin_with", width: 230, locale: "es"
+      text: "signin_with", width: 230, locale: locale()
     });
-    message("Google gestiona el acceso. OndaLibre no guarda tus credenciales.");
+    message("auth.googleManaged", "Google gestiona el acceso. OndaLibre no guarda tus credenciales.");
   }
 
   function openGoogle() {
     if (profile) return;
     if (!configured) {
-      message("El acceso con Google está pendiente de configurar el ID de cliente. Consulta el README del proyecto.");
+      message("auth.unconfiguredOpen", "El acceso con Google está pendiente de configurar el ID de cliente. Consulta el README del proyecto.");
       return;
     }
     if (window.google && google.accounts && google.accounts.id) {
@@ -131,12 +143,12 @@
     }
     if (libraryLoading) return;
     libraryLoading = true;
-    message("Cargando acceso con Google…");
+    message("auth.loading", "Cargando acceso con Google…");
     const script = document.createElement("script");
-    script.src = "https://accounts.google.com/gsi/client?hl=es";
+    script.src = "https://accounts.google.com/gsi/client?hl=" + locale();
     script.async = true;
     script.onload = () => { libraryLoading = false; renderGoogleButton(); };
-    script.onerror = () => { libraryLoading = false; script.remove(); message("No se pudo cargar Google. Comprueba la conexión y los bloqueadores del navegador."); };
+    script.onerror = () => { libraryLoading = false; script.remove(); message("auth.loadFailed", "No se pudo cargar Google. Comprueba la conexión y los bloqueadores del navegador."); };
     document.head.append(script);
   }
 
@@ -149,7 +161,7 @@
       google.accounts.id.disableAutoSelect();
     }
     renderAccount();
-    message("Has salido de OndaLibre. Tu sesión general de Google sigue abierta en el navegador.");
+    message("auth.signedOut", "Has salido de OndaLibre. Tu sesión general de Google sigue abierta en el navegador.");
     if (panel.open) openGoogle();
   });
 
@@ -163,5 +175,22 @@
       summary.focus();
     }
   });
+  document.addEventListener("ondalibre:lang", () => {
+    renderAccount();
+    const fallbacks = {
+      "auth.unconfigured": "El acceso requiere configurar un ID de cliente de Google.",
+      "auth.unconfiguredOpen": "El acceso con Google está pendiente de configurar el ID de cliente. Consulta el README del proyecto.",
+      "auth.savedLocal": "Tu actividad se guarda para esta cuenta en este navegador. No se sincroniza entre dispositivos.",
+      "auth.badCredential": "No se pudo leer la respuesta de Google. Inténtalo de nuevo.",
+      "auth.noCrypto": "Este navegador no permite guardar estadísticas de forma segura. Prueba con HTTPS.",
+      "auth.sdkMissing": "No se pudo cargar Google Identity Services.",
+      "auth.googleManaged": "Google gestiona el acceso. OndaLibre no guarda tus credenciales.",
+      "auth.loading": "Cargando acceso con Google…",
+      "auth.loadFailed": "No se pudo cargar Google. Comprueba la conexión y los bloqueadores del navegador.",
+      "auth.signedOut": "Has salido de OndaLibre. Tu sesión general de Google sigue abierta en el navegador."
+    };
+    if (!profile) message(statusKey, fallbacks[statusKey] || status.textContent);
+  });
   renderAccount();
+  message("auth.unconfigured", "El acceso requiere configurar un ID de cliente de Google.");
 })();

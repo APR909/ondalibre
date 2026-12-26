@@ -25,8 +25,20 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="OndaLibre">
 <script src="theme.js"></script>
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get("lang");
+    var saved = localStorage.getItem("ondalibre.lang");
+    var lang = (q === "en" || q === "es") ? q
+      : (saved === "en" || saved === "es") ? saved
+      : (String(navigator.language || "").toLowerCase().indexOf("en") === 0 ? "en" : "es");
+    document.documentElement.lang = lang;
+  } catch (e) { /* keep the default Spanish document language */ }
+})();
+</script>
 <link rel="stylesheet" href="styles.css">
-<noscript><style>#about{display:block!important}#home,.player,.themes{display:none!important}</style></noscript>
+<noscript><style>#about{display:block!important}#home,.player,.themes,.langs{display:none!important}</style></noscript>
 </head>
 <body>
 
@@ -47,129 +59,133 @@
       <img class="mark" src="assets/logo.svg" width="31" height="31" alt="" aria-hidden="true">
       <span>Onda<b>Libre</b></span>
     </a>
-    <nav aria-label="Secciones">
-      <a href="#" data-nav="home">Emisoras</a>
-      <a href="#stats-radios" data-nav="stats-radios" data-account-only hidden>Mis radios</a>
-      <a href="#stats-genres" data-nav="stats-genres" data-account-only hidden>Mis géneros</a>
-      <a href="#about" data-nav="about">Acerca de</a>
+    <nav data-i18n-aria="nav.aria" aria-label="Secciones">
+      <a href="#" data-nav="home" data-i18n="nav.stations">Emisoras</a>
+      <a href="#stats-radios" data-nav="stats-radios" data-account-only hidden data-i18n="nav.statsRadios">Mis radios</a>
+      <a href="#stats-genres" data-nav="stats-genres" data-account-only hidden data-i18n="nav.statsGenres">Mis géneros</a>
+      <a href="#about" data-nav="about" data-i18n="nav.about">Acerca de</a>
     </nav>
     <details class="auth" id="authDetails">
       <summary id="authSummary" aria-label="Cuenta: iniciar sesión con Google">Iniciar sesión</summary>
       <div class="auth-panel">
-        <h2>Cuenta de Google</h2>
-        <p class="auth-hint">Opcional. Accede para ver tus estadísticas personales de escucha, guardadas solo en este navegador.</p>
+        <h2 data-i18n="auth.title">Cuenta de Google</h2>
+        <p class="auth-hint" data-i18n="auth.hint">Opcional. Accede para ver tus estadísticas personales de escucha, guardadas solo en este navegador.</p>
         <div id="googleButton" class="google-button"></div>
         <div id="authUser" hidden>
           <p id="authName" class="auth-name"></p>
           <p id="authEmail" class="auth-email"></p>
-          <button id="authSignOut" type="button" class="btn">Salir de OndaLibre</button>
+          <button id="authSignOut" type="button" class="btn" data-i18n="auth.signOut">Salir de OndaLibre</button>
         </div>
         <p id="authStatus" class="auth-status" role="status" aria-live="polite">El acceso requiere configurar un ID de cliente de Google.</p>
       </div>
     </details>
-    <div class="themes" role="group" aria-label="Tema de color">
-      <button type="button" data-theme-btn="dark" aria-pressed="false">Oscuro</button>
-      <button type="button" data-theme-btn="light" aria-pressed="false">Claro</button>
-      <button type="button" data-theme-btn="contrast" aria-pressed="false">Alto contraste</button>
+    <div class="langs" role="group" data-i18n-aria="lang.aria" aria-label="Idioma">
+      <button type="button" data-lang-btn="es" aria-pressed="true">ES</button>
+      <button type="button" data-lang-btn="en" aria-pressed="false">EN</button>
+    </div>
+    <div class="themes" role="group" data-i18n-aria="theme.aria" aria-label="Tema de color">
+      <button type="button" data-theme-btn="dark" aria-pressed="false" data-i18n="theme.dark">Oscuro</button>
+      <button type="button" data-theme-btn="light" aria-pressed="false" data-i18n="theme.light">Claro</button>
+      <button type="button" data-theme-btn="contrast" aria-pressed="false" data-i18n="theme.contrast">Alto contraste</button>
     </div>
   </header>
 
   <!-- ============ Stations ============ -->
   <main id="home">
-    <h1 class="sr">Emisoras en directo</h1>
+    <h1 class="sr" data-i18n="home.sr">Emisoras en directo</h1>
     <section id="personalHome" class="personal-home" aria-labelledby="personalTitle">
       <div class="personal-intro">
         <div>
-          <p class="personal-eyebrow">TU RADIO, A TU MANERA</p>
-          <h2 id="personalTitle">Para ti</h2>
+          <p class="personal-eyebrow" data-i18n="personal.eyebrow">TU RADIO, A TU MANERA</p>
+          <h2 id="personalTitle" data-i18n="personal.title">Para ti</h2>
         </div>
-        <p class="personal-explainer">Tus favoritas y últimas escuchas, en este navegador.</p>
+        <p class="personal-explainer" data-i18n="personal.explainer">Tus favoritas y últimas escuchas, en este navegador.</p>
       </div>
       <div class="personal-grid">
         <section class="personal-group" aria-labelledby="personalFavTitle">
           <div class="personal-group-head">
-            <h3 id="personalFavTitle">Favoritas</h3>
-            <button type="button" id="personalShowFavorites" class="personal-link" hidden>Ver todas</button>
+            <h3 id="personalFavTitle" data-i18n="personal.favorites">Favoritas</h3>
+            <button type="button" id="personalShowFavorites" class="personal-link" hidden data-i18n="personal.showAll">Ver todas</button>
           </div>
           <div id="personalFavorites" class="personal-items" aria-live="polite">
-            <p class="personal-empty">Marca una radio con la estrella para verla aquí.</p>
+            <p class="personal-empty" data-i18n="personal.favEmpty">Marca una radio con la estrella para verla aquí.</p>
           </div>
         </section>
         <section class="personal-group" aria-labelledby="personalRecentTitle">
           <div class="personal-group-head">
-            <h3 id="personalRecentTitle">Escuchadas recientemente</h3>
-            <button type="button" id="personalClearRecents" class="personal-link" hidden>Borrar historial</button>
+            <h3 id="personalRecentTitle" data-i18n="personal.recents">Escuchadas recientemente</h3>
+            <button type="button" id="personalClearRecents" class="personal-link" hidden data-i18n="personal.clearRecents">Borrar historial</button>
           </div>
           <div id="personalRecents" class="personal-items" aria-live="polite">
-            <p class="personal-empty">Empieza a escuchar una emisora para verla aquí.</p>
+            <p class="personal-empty" data-i18n="personal.recentsEmpty">Empieza a escuchar una emisora para verla aquí.</p>
           </div>
         </section>
       </div>
     </section>
     <div class="tools">
-      <input id="q" class="input" type="search" placeholder="Buscar…" aria-label="Buscar emisora" autocomplete="off">
-      <button type="button" class="btn" id="btnFav" aria-pressed="false">Favoritas</button>
-      <button type="button" class="btn" id="btnAdd">Añadir</button>
+      <input id="q" class="input" type="search" placeholder="Buscar…" data-i18n-placeholder="search.placeholder" data-i18n-aria="search.aria" aria-label="Buscar emisora" autocomplete="off">
+      <button type="button" class="btn" id="btnFav" aria-pressed="false" data-i18n="btn.favorites">Favoritas</button>
+      <button type="button" class="btn" id="btnAdd" data-i18n="btn.add">Añadir</button>
     </div>
     <section class="filter-panel" aria-labelledby="filterTitle">
       <div class="filter-heading">
-        <h2 id="filterTitle">Explorar emisoras</h2>
-        <p>Combina los filtros para encontrar lo que buscas.</p>
+        <h2 id="filterTitle" data-i18n="filter.title">Explorar emisoras</h2>
+        <p data-i18n="filter.help">Combina los filtros para encontrar lo que buscas.</p>
       </div>
       <div class="filter-grid">
         <div class="filter-field">
-          <label for="filterType">Contenido</label>
+          <label for="filterType" data-i18n="filter.content">Contenido</label>
           <select id="filterType" class="filter-select">
-            <option value="all">Todo el contenido</option>
-            <option value="music">Música</option>
-            <option value="news">Noticias y programas</option>
-            <option value="custom">Mis emisoras</option>
+            <option value="all" data-i18n="filter.contentAll">Todo el contenido</option>
+            <option value="music" data-i18n="filter.music">Música</option>
+            <option value="news" data-i18n="filter.news">Noticias y programas</option>
+            <option value="custom" data-i18n="filter.custom">Mis emisoras</option>
           </select>
         </div>
         <div class="filter-field">
-          <label for="filterGenre">Género</label>
+          <label for="filterGenre" data-i18n="filter.genre">Género</label>
           <select id="filterGenre" class="filter-select">
-            <option value="all">Todos los géneros</option>
+            <option value="all" data-i18n="filter.genreAll">Todos los géneros</option>
           </select>
         </div>
         <div class="filter-field">
-          <label for="filterRegion">Zona</label>
+          <label for="filterRegion" data-i18n="filter.region">Zona</label>
           <select id="filterRegion" class="filter-select">
-            <option value="all">Todas las zonas</option>
+            <option value="all" data-i18n="filter.regionAll">Todas las zonas</option>
           </select>
         </div>
       </div>
-      <div class="filter-shortcuts" id="chips" role="group" aria-label="Accesos rápidos al catálogo"></div>
+      <div class="filter-shortcuts" id="chips" role="group" data-i18n-aria="filter.chipsAria" aria-label="Accesos rápidos al catálogo"></div>
       <div class="filter-footer">
         <p id="filterCount" class="filter-count" role="status" aria-live="polite">60 emisoras disponibles</p>
-        <button type="button" class="filter-reset" id="clearFilters" hidden>Limpiar filtros</button>
+        <button type="button" class="filter-reset" id="clearFilters" hidden data-i18n="filter.clear">Limpiar filtros</button>
       </div>
     </section>
-    <ul class="list" id="list" aria-label="Emisoras encontradas"></ul>
+    <ul class="list" id="list" data-i18n-aria="list.aria" aria-label="Emisoras encontradas"></ul>
     <p class="note">
-      Las imágenes identificativas de las emisoras se solicitan a proveedores externos al mostrarse.
+      <span data-i18n="note">Las imágenes identificativas de las emisoras se solicitan a proveedores externos al mostrarse.
       Las marcas pertenecen a sus titulares. OndaLibre no aloja ni retransmite audio
-      y no está afiliada a ninguna emisora. <a href="#about">Más información</a>.
+      y no está afiliada a ninguna emisora.</span> <a href="#about" data-i18n="note.more">Más información</a>.
     </p>
   </main>
 
   <!-- ============ About ============ -->
   <main id="about" class="prose">
-    <h1>Acerca de OndaLibre</h1>
-    <p class="lead">
+    <h1 data-i18n="about.title">Acerca de OndaLibre</h1>
+    <p class="lead" data-i18n="about.lead">
       OndaLibre es un reproductor de radio en directo de código abierto con identidad visual neón.
       Reúne 60 emisoras españolas nacionales, autonómicas y locales, y reproduce sus emisiones
       directamente en tu navegador: sin cuentas obligatorias, sin anuncios añadidos, sin servidor
       intermedio ni cookies propias.
     </p>
 
-    <h2>Cómo funciona</h2>
-    <p>
+    <h2 data-i18n="about.how">Cómo funciona</h2>
+    <p data-i18n="about.how1">
       La página es un directorio de enlaces. Cuando eliges una emisora, tu navegador se conecta
       directamente al servidor de emisión de esa emisora y reproduce el audio tal cual lo emite,
       incluida su publicidad. OndaLibre no recibe, almacena, graba, modifica ni redistribuye el sonido.
     </p>
-    <p>
+    <p data-i18n="about.how2">
       Puedes marcar favoritas y añadir tus propias emisoras pegando la dirección de su emisión.
       Puedes buscar y combinar filtros de contenido, género y zona, o usar los accesos
       rápidos del catálogo para mostrar música, noticias o radios locales de Granada.
@@ -179,124 +195,124 @@
       en este navegador. El acceso no sincroniza las favoritas ni las estadísticas entre dispositivos.
     </p>
 
-    <h2>Tecnología</h2>
+    <h2 data-i18n="about.tech">Tecnología</h2>
     <dl class="tech">
-      <dt>HTML, CSS y JavaScript</dt>
-      <dd>Sin frameworks, sin compilación y sin dependencias de servidor. El código se entrega sin minificar para que pueda leerse y copiarse.</dd>
-      <dt>Elemento <code>&lt;audio&gt;</code></dt>
-      <dd>Reproduce de forma nativa las emisiones MP3 y AAC (Icecast / SHOUTcast).</dd>
-      <dt>hls.js 1.6.13</dt>
-      <dd>Reproduce emisiones HLS (<code>.m3u8</code>) mediante Media Source Extensions siempre que el navegador lo permita. El HLS nativo queda como respaldo, por ejemplo en Safari de iPhone. Es la biblioteca de reproducción externa, con licencia Apache-2.0, y se sirve desde esta misma página, no desde una CDN.</dd>
-      <dt>Google Identity Services (opcional)</dt>
-      <dd>Permite mostrar el perfil de Google en esta pestaña después de abrir el panel de acceso, si el propietario ha configurado un ID de cliente. No crea cuentas propias ni sincroniza datos.</dd>
-      <dt>Logotipos de emisoras</dt>
-      <dd>Se muestran imágenes de identificación enlazadas desde servidores externos, con carga diferida y un distintivo de texto cuando no hay imagen disponible. El navegador puede contactar con esos proveedores al mostrar las emisoras.</dd>
-      <dt>Información «Ahora suena»</dt>
-      <dd>La barra inferior muestra una descripción de la emisión. En 12 cadenas musicales puede consultar de forma opcional el índice público de Tuneping para obtener canción y artista, comprobando que la emisora coincida y que los datos sean recientes. Gozadera FM mantiene una fuente independiente de AzuraCast. Cuando faltan datos compatibles se muestra una descripción genérica, sin inventar títulos.</dd>
-      <dt>Media Session API</dt>
-      <dd>Conecta con las teclas multimedia y los controles de la pantalla de bloqueo. El indicador de barras de la parte inferior se anima cuando hay sonido en reproducción.</dd>
-      <dt>localStorage</dt>
-      <dd>Guarda en tu dispositivo el tema, el volumen, las favoritas, las emisoras añadidas, hasta ocho radios recientes, la última emisora y, si inicias sesión, las estadísticas locales de escucha.</dd>
-      <dt>Propiedades personalizadas de CSS</dt>
-      <dd>Tres temas (oscuro, claro y alto contraste) que por defecto siguen la preferencia del sistema. Tipografía del sistema: no se descargan fuentes.</dd>
-      <dt>Alojamiento estático</dt>
-      <dd>Son archivos estáticos: funcionan en GitHub Pages, en cualquier servidor web o abriendo <code>index.html</code>.</dd>
-      <dt>Manifiesto de aplicación web</dt>
-      <dd>Permite añadir la página a la pantalla de inicio del móvil y abrirla a pantalla completa, como una app.</dd>
+      <dt data-i18n="about.techHtml">HTML, CSS y JavaScript</dt>
+      <dd data-i18n="about.techHtmlDd">Sin frameworks, sin compilación y sin dependencias de servidor. El código se entrega sin minificar para que pueda leerse y copiarse.</dd>
+      <dt data-i18n-html="about.techAudio">Elemento <code>&lt;audio&gt;</code></dt>
+      <dd data-i18n="about.techAudioDd">Reproduce de forma nativa las emisiones MP3 y AAC (Icecast / SHOUTcast).</dd>
+      <dt data-i18n="about.techHls">hls.js 1.6.13</dt>
+      <dd data-i18n-html="about.techHlsDd">Reproduce emisiones HLS (<code>.m3u8</code>) mediante Media Source Extensions siempre que el navegador lo permita. El HLS nativo queda como respaldo, por ejemplo en Safari de iPhone. Es la biblioteca de reproducción externa, con licencia Apache-2.0, y se sirve desde esta misma página, no desde una CDN.</dd>
+      <dt data-i18n="about.techGis">Google Identity Services (opcional)</dt>
+      <dd data-i18n="about.techGisDd">Permite mostrar el perfil de Google en esta pestaña después de abrir el panel de acceso, si el propietario ha configurado un ID de cliente. No crea cuentas propias ni sincroniza datos.</dd>
+      <dt data-i18n="about.techLogos">Logotipos de emisoras</dt>
+      <dd data-i18n="about.techLogosDd">Se muestran imágenes de identificación enlazadas desde servidores externos, con carga diferida y un distintivo de texto cuando no hay imagen disponible. El navegador puede contactar con esos proveedores al mostrar las emisoras.</dd>
+      <dt data-i18n="about.techNow">Información «Ahora suena»</dt>
+      <dd data-i18n="about.techNowDd">La barra inferior muestra una descripción de la emisión. En 12 cadenas musicales puede consultar de forma opcional el índice público de Tuneping para obtener canción y artista, comprobando que la emisora coincida y que los datos sean recientes. Gozadera FM mantiene una fuente independiente de AzuraCast. Cuando faltan datos compatibles se muestra una descripción genérica, sin inventar títulos.</dd>
+      <dt data-i18n="about.techMedia">Media Session API</dt>
+      <dd data-i18n="about.techMediaDd">Conecta con las teclas multimedia y los controles de la pantalla de bloqueo. El indicador de barras de la parte inferior se anima cuando hay sonido en reproducción.</dd>
+      <dt data-i18n="about.techStorage">localStorage</dt>
+      <dd data-i18n="about.techStorageDd">Guarda en tu dispositivo el tema, el volumen, las favoritas, las emisoras añadidas, hasta ocho radios recientes, la última emisora y, si inicias sesión, las estadísticas locales de escucha.</dd>
+      <dt data-i18n="about.techCss">Propiedades personalizadas de CSS</dt>
+      <dd data-i18n="about.techCssDd">Tres temas (oscuro, claro y alto contraste) que por defecto siguen la preferencia del sistema. Tipografía del sistema: no se descargan fuentes.</dd>
+      <dt data-i18n="about.techHost">Alojamiento estático</dt>
+      <dd data-i18n-html="about.techHostDd">Son archivos estáticos: funcionan en GitHub Pages, en cualquier servidor web o abriendo <code>index.html</code>.</dd>
+      <dt data-i18n="about.techPwa">Manifiesto de aplicación web</dt>
+      <dd data-i18n="about.techPwaDd">Permite añadir la página a la pantalla de inicio del móvil y abrirla a pantalla completa, como una app.</dd>
     </dl>
 
-    <h2>Atajos de teclado</h2>
+    <h2 data-i18n="about.keys">Atajos de teclado</h2>
     <dl class="keys">
-      <dt><kbd>Espacio</kbd></dt><dd>Reproducir o detener</dd>
-      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Emisora anterior o siguiente</dd>
+      <dt data-i18n-html="about.keySpace"><kbd>Espacio</kbd></dt><dd data-i18n="about.keySpaceDd">Reproducir o detener</dd>
+      <dt data-i18n-html="about.keyArrows"><kbd>←</kbd> <kbd>→</kbd></dt><dd data-i18n="about.keyArrowsDd">Emisora anterior o siguiente</dd>
     </dl>
 
-    <h2>Privacidad</h2>
+    <h2 data-i18n="about.privacy">Privacidad</h2>
     <ul>
-      <li>OndaLibre no establece cookies propias ni incorpora analítica remota o publicidad. Tus estadísticas personales de escucha solo se calculan en este dispositivo cuando inicias sesión. Los servidores de emisión se contactan cuando eliges una radio.</li>
-      <li>Los logos de las emisoras se cargan desde proveedores externos (por ejemplo, Facebook, X/Twitter o Wikimedia) al mostrarse en la lista o en el reproductor. Esos servicios pueden recibir tu dirección IP y datos técnicos de la conexión. Las imágenes se cargan sin enviar la URL de procedencia; puedes bloquearlas con ajustes del navegador.</li>
-      <li>Al escuchar emisoras musicales configuradas para «Ahora suena», la aplicación puede consultar el servicio público <a href="https://tuneping.com/es/" target="_blank" rel="noopener noreferrer">Tuneping</a>, que indexa metadatos de emisiones, o el servidor AzuraCast de Gozadera FM. Los proveedores pueden recibir tu dirección IP y datos técnicos. Estas consultas solo se realizan con la emisión activa y la página visible, sin enviar credenciales, cuenta de Google, favoritas ni estadísticas. La información puede no estar disponible y no implica que el proveedor tenga una relación con OndaLibre.</li>
-      <li>Si abres el panel de acceso con Google y está configurado, se carga Google Identity Services desde los servidores de Google. Al iniciar sesión, Google devuelve datos básicos de tu cuenta (nombre y correo) para mostrarlos en la interfaz. OndaLibre no guarda el token ni tu perfil y no dispone de una base de datos de usuarios. Google puede tratar datos conforme a su propia política de privacidad. <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Privacidad de Google</a>.</li>
-      <li>Tus preferencias, incluidas las emisoras favoritas y las escuchadas recientemente, se guardan solo en el almacenamiento local de tu navegador y no se envían a OndaLibre ni a Google. El historial reciente registra como máximo ocho emisoras y solo después de comenzar la reproducción; puedes borrarlo desde «Para ti» o desde los ajustes del navegador.</li>
-      <li>Si inicias sesión, se registra el tiempo de reproducción por emisora y género en el almacenamiento local de este navegador, separado por un identificador derivado de tu cuenta de Google. No se guarda tu correo, identificador original ni token de acceso junto a las estadísticas. No se comparten, no se sincronizan entre dispositivos y puedes borrarlas desde las pestañas «Mis radios» y «Mis géneros». Al cerrar sesión se ocultan, pero permanecen en este dispositivo hasta que las borres.</li>
-      <li>Al abrir la página, el navegador puede anticipar la conexión con unos pocos servidores de emisión muy usados (preconexión DNS/TLS). Esos proveedores pueden recibir tu dirección IP aunque todavía no hayas pulsado una radio. Al reproducir una emisora, tu navegador se conecta a los servidores de esa emisora o de su proveedor de emisión, que reciben tu dirección IP y los datos técnicos habituales de cualquier conexión web. Ese tratamiento corresponde a cada emisora y se rige por su propia política de privacidad.</li>
-      <li>Las emisiones de audio directo se reproducen mediante el reproductor nativo del navegador, sin exigir cabeceras CORS a los servidores de las radios. Esto evita fallos y reconexiones innecesarias, pero el proveedor de emisión recibe tu dirección IP y puede tratar datos técnicos de conexión. Las posibles cookies de terceros se rigen por las políticas y ajustes del navegador. OndaLibre no establece cookies propias ni transmite datos de Google o favoritos a las emisoras.</li>
-      <li>Las fuentes HLS procesadas mediante hls.js sí requieren que sus servidores permitan el acceso CORS a los fragmentos. La reconexión no puede eludir restricciones del navegador ni garantizar reproducción en segundo plano en Brave para Android.</li>
-      <li>El servidor que aloja esta página (por ejemplo, GitHub Pages) puede registrar tu dirección IP en sus registros técnicos, como cualquier sitio web.</li>
+      <li data-i18n="about.privacy1">OndaLibre no establece cookies propias ni incorpora analítica remota o publicidad. Tus estadísticas personales de escucha solo se calculan en este dispositivo cuando inicias sesión. Los servidores de emisión se contactan cuando eliges una radio.</li>
+      <li data-i18n="about.privacy2">Los logos de las emisoras se cargan desde proveedores externos (por ejemplo, Facebook, X/Twitter o Wikimedia) al mostrarse en la lista o en el reproductor. Esos servicios pueden recibir tu dirección IP y datos técnicos de la conexión. Las imágenes se cargan sin enviar la URL de procedencia; puedes bloquearlas con ajustes del navegador.</li>
+      <li data-i18n-html="about.privacy3">Al escuchar emisoras musicales configuradas para «Ahora suena», la aplicación puede consultar el servicio público <a href="https://tuneping.com/es/" target="_blank" rel="noopener noreferrer">Tuneping</a>, que indexa metadatos de emisiones, o el servidor AzuraCast de Gozadera FM. Los proveedores pueden recibir tu dirección IP y datos técnicos. Estas consultas solo se realizan con la emisión activa y la página visible, sin enviar credenciales, cuenta de Google, favoritas ni estadísticas. La información puede no estar disponible y no implica que el proveedor tenga una relación con OndaLibre.</li>
+      <li data-i18n-html="about.privacy4">Si abres el panel de acceso con Google y está configurado, se carga Google Identity Services desde los servidores de Google. Al iniciar sesión, Google devuelve datos básicos de tu cuenta (nombre y correo) para mostrarlos en la interfaz. OndaLibre no guarda el token ni tu perfil y no dispone de una base de datos de usuarios. Google puede tratar datos conforme a su propia política de privacidad. <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Privacidad de Google</a>.</li>
+      <li data-i18n="about.privacy5">Tus preferencias, incluidas las emisoras favoritas y las escuchadas recientemente, se guardan solo en el almacenamiento local de tu navegador y no se envían a OndaLibre ni a Google. El historial reciente registra como máximo ocho emisoras y solo después de comenzar la reproducción; puedes borrarlo desde «Para ti» o desde los ajustes del navegador.</li>
+      <li data-i18n="about.privacy6">Si inicias sesión, se registra el tiempo de reproducción por emisora y género en el almacenamiento local de este navegador, separado por un identificador derivado de tu cuenta de Google. No se guarda tu correo, identificador original ni token de acceso junto a las estadísticas. No se comparten, no se sincronizan entre dispositivos y puedes borrarlas desde las pestañas «Mis radios» y «Mis géneros». Al cerrar sesión se ocultan, pero permanecen en este dispositivo hasta que las borres.</li>
+      <li data-i18n="about.privacy7">Al abrir la página, el navegador puede anticipar la conexión con unos pocos servidores de emisión muy usados (preconexión DNS/TLS). Esos proveedores pueden recibir tu dirección IP aunque todavía no hayas pulsado una radio. Al reproducir una emisora, tu navegador se conecta a los servidores de esa emisora o de su proveedor de emisión, que reciben tu dirección IP y los datos técnicos habituales de cualquier conexión web. Ese tratamiento corresponde a cada emisora y se rige por su propia política de privacidad.</li>
+      <li data-i18n="about.privacy8">Las emisiones de audio directo se reproducen mediante el reproductor nativo del navegador, sin exigir cabeceras CORS a los servidores de las radios. Esto evita fallos y reconexiones innecesarias, pero el proveedor de emisión recibe tu dirección IP y puede tratar datos técnicos de conexión. Las posibles cookies de terceros se rigen por las políticas y ajustes del navegador. OndaLibre no establece cookies propias ni transmite datos de Google o favoritos a las emisoras.</li>
+      <li data-i18n="about.privacy9">Las fuentes HLS procesadas mediante hls.js sí requieren que sus servidores permitan el acceso CORS a los fragmentos. La reconexión no puede eludir restricciones del navegador ni garantizar reproducción en segundo plano en Brave para Android.</li>
+      <li data-i18n="about.privacy10">El servidor que aloja esta página (por ejemplo, GitHub Pages) puede registrar tu dirección IP en sus registros técnicos, como cualquier sitio web.</li>
     </ul>
 
-    <h2>Aviso legal</h2>
-    <p>
+    <h2 data-i18n="about.legal">Aviso legal</h2>
+    <p data-i18n="about.legal1">
       OndaLibre es un proyecto independiente y no está afiliado, patrocinado ni avalado por ninguna de
       las emisoras que aparecen. Los nombres y logotipos de las emisoras son marcas e imágenes de sus
       respectivos titulares y se usan únicamente para identificarlas. La inclusión de un logo no implica
       permiso para reutilizarlo en otros contextos. Todos los contenidos emitidos pertenecen a sus titulares.
     </p>
-    <p>
+    <p data-i18n="about.legal2">
       La página solo enlaza emisiones que las emisoras ofrecen públicamente y sin restricciones de
       acceso. Cada emisora de la lista incluye un enlace a su web oficial.
     </p>
-    <p>
+    <p data-i18n-html="about.legal3">
       <strong>Retirada de enlaces.</strong> Si representas a una emisora y quieres que se retire o se
       corrija su enlace, escribe al responsable de esta copia y se hará sin demora.
     </p>
     <!-- TODO before publishing: replace the next paragraph with who runs this copy and a contact address. -->
-    <p>
+    <p data-i18n-html="about.owner">
       <strong>Responsable de esta copia:</strong>
       <span class="todo">[pendiente: nombre y contacto de quien publica esta página]</span>
     </p>
 
-    <h2>Licencia</h2>
-    <p>
+    <h2 data-i18n="about.license">Licencia</h2>
+    <p data-i18n-html="about.license1">
       El código de OndaLibre se publica bajo licencia MIT: puedes usarlo, copiarlo, modificarlo y
       redistribuirlo, también con fines comerciales, conservando el aviso de copyright. Incluye hls.js
       (© Dailymotion y colaboradores, licencia Apache-2.0), cuyo aviso está en la carpeta
       <code>lib/</code>. La licencia cubre el código, no las marcas ni las emisiones de las emisoras.
     </p>
-    <p><a href="#">← Volver a las emisoras</a></p>
+    <p><a href="#" data-i18n="about.back">← Volver a las emisoras</a></p>
   </main>
 
   <!-- ============ Personal listening charts (Google sign-in required) ============ -->
   <main id="stats-radios" class="stats-page" aria-labelledby="statsRadiosTitle">
-    <p class="stats-eyebrow">Tu actividad · este navegador</p>
-    <h1 id="statsRadiosTitle">Radios más escuchadas</h1>
-    <p class="stats-intro">Porcentaje del tiempo total de reproducción de cada emisora desde que iniciaste el seguimiento. No cuenta las conexiones ni las pausas.</p>
-    <p id="statsRadiosTotal" class="stats-total" aria-live="polite">Todavía no hay escuchas registradas.</p>
-    <ol id="statsRadiosList" class="stats-list" aria-label="Clasificación de emisoras por tiempo escuchado"></ol>
-    <p class="stats-note">Solo para la cuenta iniciada en este dispositivo. Los porcentajes se calculan sobre el tiempo total escuchado y no se sincronizan.</p>
-    <button type="button" class="btn stats-clear" data-clear-stats>Borrar mis estadísticas</button>
+    <p class="stats-eyebrow" data-i18n="stats.eyebrow">Tu actividad · este navegador</p>
+    <h1 id="statsRadiosTitle" data-i18n="stats.radiosTitle">Radios más escuchadas</h1>
+    <p class="stats-intro" data-i18n="stats.radiosIntro">Porcentaje del tiempo total de reproducción de cada emisora desde que iniciaste el seguimiento. No cuenta las conexiones ni las pausas.</p>
+    <p id="statsRadiosTotal" class="stats-total" aria-live="polite" data-i18n="stats.empty">Todavía no hay escuchas registradas.</p>
+    <ol id="statsRadiosList" class="stats-list" data-i18n-aria="stats.radiosAria" aria-label="Clasificación de emisoras por tiempo escuchado"></ol>
+    <p class="stats-note" data-i18n="stats.radiosNote">Solo para la cuenta iniciada en este dispositivo. Los porcentajes se calculan sobre el tiempo total escuchado y no se sincronizan.</p>
+    <button type="button" class="btn stats-clear" data-clear-stats data-i18n="stats.clear">Borrar mis estadísticas</button>
   </main>
 
   <main id="stats-genres" class="stats-page" aria-labelledby="statsGenresTitle">
-    <p class="stats-eyebrow">Tu actividad · este navegador</p>
-    <h1 id="statsGenresTitle">Géneros más escuchados</h1>
-    <p class="stats-intro">Distribución del tiempo escuchado por el género principal de cada emisora. Las radios personalizadas se agrupan como «Personalizadas».</p>
-    <p id="statsGenresTotal" class="stats-total" aria-live="polite">Todavía no hay escuchas registradas.</p>
-    <ol id="statsGenresList" class="stats-list" aria-label="Clasificación de géneros por tiempo escuchado"></ol>
-    <p class="stats-note">Las estadísticas se guardan en este navegador, sin enviarlas a OndaLibre ni a Google.</p>
-    <button type="button" class="btn stats-clear" data-clear-stats>Borrar mis estadísticas</button>
+    <p class="stats-eyebrow" data-i18n="stats.eyebrow">Tu actividad · este navegador</p>
+    <h1 id="statsGenresTitle" data-i18n="stats.genresTitle">Géneros más escuchados</h1>
+    <p class="stats-intro" data-i18n="stats.genresIntro">Distribución del tiempo escuchado por el género principal de cada emisora. Las radios personalizadas se agrupan como «Personalizadas».</p>
+    <p id="statsGenresTotal" class="stats-total" aria-live="polite" data-i18n="stats.empty">Todavía no hay escuchas registradas.</p>
+    <ol id="statsGenresList" class="stats-list" data-i18n-aria="stats.genresAria" aria-label="Clasificación de géneros por tiempo escuchado"></ol>
+    <p class="stats-note" data-i18n="stats.genresNote">Las estadísticas se guardan en este navegador, sin enviarlas a OndaLibre ni a Google.</p>
+    <button type="button" class="btn stats-clear" data-clear-stats data-i18n="stats.clear">Borrar mis estadísticas</button>
   </main>
 </div>
 
 <!-- ============ Player ============ -->
-<div class="player" role="region" aria-label="Reproductor">
+<div class="player" role="region" data-i18n-aria="player.aria" aria-label="Reproductor">
   <div class="player-in">
-    <button type="button" class="ico" id="prev" aria-label="Emisora anterior"><svg><use href="#i-prev"/></svg></button>
-    <button type="button" class="playbtn" id="play" aria-label="Reproducir" disabled><svg><use id="playIco" href="#i-play"/></svg></button>
-    <button type="button" class="ico" id="next" aria-label="Emisora siguiente"><svg><use href="#i-next"/></svg></button>
+    <button type="button" class="ico" id="prev" data-i18n-aria="player.prev" aria-label="Emisora anterior"><svg><use href="#i-prev"/></svg></button>
+    <button type="button" class="playbtn" id="play" data-i18n-aria="player.play" aria-label="Reproducir" disabled><svg><use id="playIco" href="#i-play"/></svg></button>
+    <button type="button" class="ico" id="next" data-i18n-aria="player.next" aria-label="Emisora siguiente"><svg><use href="#i-next"/></svg></button>
     <div class="eq-bars" id="eqBars" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
     <div class="now-art" id="nowArt" hidden aria-hidden="true"></div>
     <div class="now">
       <div class="now-name" id="nowName">Elige una emisora</div>
       <div class="now-state" id="nowState" role="status">Parado</div>
     </div>
-    <div class="now-playing" id="nowPlaying" aria-label="Información sobre lo que está sonando" role="status" aria-live="polite" aria-atomic="true">
-      <span class="now-playing-label">AHORA SUENA</span>
+    <div class="now-playing" id="nowPlaying" data-i18n-aria="now.aria" aria-label="Información sobre lo que está sonando" role="status" aria-live="polite" aria-atomic="true">
+      <span class="now-playing-label" data-i18n="now.label">AHORA SUENA</span>
       <strong class="now-playing-title" id="nowPlayingTitle" title="Selecciona una radio">Selecciona una radio</strong>
       <span class="now-playing-detail" id="nowPlayingDetail">Contenido de la emisión</span>
     </div>
     <div class="vol-control">
-      <input id="vol" class="vol" type="range" min="0" max="100" value="80" aria-label="Volumen">
+      <input id="vol" class="vol" type="range" min="0" max="100" value="80" data-i18n-aria="player.volume" aria-label="Volumen">
       <output id="volValue" class="vol-value" for="vol" aria-hidden="true">80%</output>
     </div>
   </div>
@@ -304,21 +320,22 @@
 
 <dialog id="dlg" aria-labelledby="dlgTitle">
   <form method="dialog" id="frm">
-    <h2 id="dlgTitle">Añadir emisora</h2>
-    <p class="hint">Pega la dirección directa de la emisión (MP3, AAC o <code>.m3u8</code>). Se guarda solo en este navegador.</p>
-    <label for="fName">Nombre</label>
+    <h2 id="dlgTitle" data-i18n="dialog.title">Añadir emisora</h2>
+    <p class="hint" data-i18n-html="dialog.hint">Pega la dirección directa de la emisión (MP3, AAC o <code>.m3u8</code>). Se guarda solo en este navegador.</p>
+    <label for="fName" data-i18n="dialog.name">Nombre</label>
     <input class="input" id="fName" required maxlength="60" autocomplete="off">
-    <label for="fUrl">Dirección de la emisión</label>
+    <label for="fUrl" data-i18n="dialog.url">Dirección de la emisión</label>
     <input class="input" id="fUrl" type="url" required placeholder="https://" autocomplete="off">
     <div class="row">
-      <button type="submit" class="btn" value="cancel" formnovalidate>Cancelar</button>
-      <button type="submit" class="btn solid" value="ok">Añadir</button>
+      <button type="submit" class="btn" value="cancel" formnovalidate data-i18n="dialog.cancel">Cancelar</button>
+      <button type="submit" class="btn solid" value="ok" data-i18n="dialog.add">Añadir</button>
     </div>
   </form>
 </dialog>
 
 <audio id="audio" preload="none"></audio>
 <script src="lib/hls.light.min.js"></script>
+<script src="i18n.js"></script>
 <script src="stations.js"></script>
 <script src="auth-config.js"></script>
 <script src="auth.js"></script>

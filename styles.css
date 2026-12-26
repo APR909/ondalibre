@@ -69,7 +69,7 @@ body {
   font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   padding-bottom: calc(112px + env(safe-area-inset-bottom));   /* room for the fixed player */
 }
-.wrap { max-width: 720px; margin: 0 auto; padding: 0 max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left)); }
+.wrap { max-width: 780px; margin: 0 auto; padding: 0 max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left)); }
 a { color: inherit; text-underline-offset: 3px; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 0; padding: 0; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
@@ -95,17 +95,20 @@ svg { width: 18px; height: 18px; fill: currentColor; display: block; }
 .top {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 22px;
   padding: 26px 0 18px; border-bottom: var(--bw) solid var(--line);
+  gap: 8px 14px;
 }
 .brand { display: flex; align-items: center; gap: 9px; align-self: center; font-weight: 400; font-size: 1.05rem; letter-spacing: -.01em; text-decoration: none; margin-right: auto; }
 .mark { width: 19px; height: 22px; fill: none; }
 .mark-dot { fill: var(--accent); }
 .brand b { font-weight: 700; }
-nav { display: flex; gap: 18px; }
-nav a, .themes button { font-size: .875rem; color: var(--muted); text-decoration: none; padding: 4px 0; }
-nav a[aria-current="page"], .themes button[aria-pressed="true"] {
+nav { display: flex; gap: 14px; }
+nav a, .themes button, .langs button { font-size: .875rem; color: var(--muted); text-decoration: none; padding: 4px 0; }
+nav a[aria-current="page"], .themes button[aria-pressed="true"], .langs button[aria-pressed="true"] {
   color: var(--text); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px;
 }
-.themes { display: flex; gap: 14px; padding-left: 22px; border-left: var(--bw) solid var(--line); }
+.langs { display: flex; gap: 10px; padding-left: 14px; border-left: var(--bw) solid var(--line); }
+.langs button { min-width: 1.6em; letter-spacing: .04em; }
+.themes { display: flex; gap: 12px; padding-left: 14px; border-left: var(--bw) solid var(--line); }
 
 /* ---------- tools ---------- */
 .tools { display: flex; gap: 8px; margin: 22px 0 12px; }
@@ -296,7 +299,7 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20
 
 /* ---------- pointer devices only (no sticky hover on touch) ---------- */
 @media (hover: hover) {
-  nav a:hover, .themes button:hover { color: var(--text); }
+  nav a:hover, .themes button:hover, .langs button:hover { color: var(--text); }
   .btn:hover { border-color: var(--text); }
   .chips button:hover { color: var(--text); }
   .st-main:hover svg { color: var(--text); }
@@ -307,7 +310,8 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20
 @media (max-width: 600px) {
   body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   .top { padding: 14px 0 6px; gap: 0 18px; align-items: center; }
-  nav a, .themes button { min-height: 44px; display: inline-flex; align-items: center; }
+  nav a, .themes button, .langs button { min-height: 44px; display: inline-flex; align-items: center; }
+  .langs { padding-left: 0; border-left: 0; }
   .themes { padding-left: 0; border-left: 0; width: 100%; gap: 18px; }
   .tools { margin: 16px 0 6px; }
   .btn, .input { min-height: 44px; }
@@ -334,6 +338,7 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20
 }
 @media (max-width: 360px) {
   .themes { gap: 14px; }
+  .langs { gap: 8px; }
   .st-main svg { display: none; }
 }
 
@@ -435,6 +440,7 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20
   .top nav { order: 3; width: 100%; gap: 20px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
   .top nav::-webkit-scrollbar { display: none; }
   .top .auth { order: 2; }
+  .top .langs { order: 2; }
   .top .themes { order: 4; }
   .stats-page { padding-top: 24px; }
 }

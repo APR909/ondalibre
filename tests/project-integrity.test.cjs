@@ -36,7 +36,7 @@ function validateProject() {
     }
   });
   verify("DOM bindings for app, login and stats exist", () => {
-    const scripts = ["app.js","stats.js","auth.js","now-playing.js"];
+    const scripts = ["app.js","stats.js","auth.js","now-playing.js","i18n.js"];
     for (const file of scripts) {
       const source = read(file);
       const direct = [...source.matchAll(/(?:getElementById\("|\\$\("#)([a-zA-Z0-9_-]+)"/g)]
@@ -50,9 +50,18 @@ function validateProject() {
       assert(idSet.has(id), "Missing core control #" + id);
     }
     assert(/<html\b[^>]*lang="es"/.test(html), "No Spanish language declaration");
+    assert(html.includes('data-lang-btn="es"') && html.includes('data-lang-btn="en"'),
+      "Missing ES/EN language switcher");
+    assert(html.includes('src="i18n.js"'), "i18n.js is not loaded");
+  });
+  verify("English catalogue covers every station description", () => {
+    const source = read("i18n.js");
+    for (const station of stations) {
+      assert(source.includes(station.id + ":"), "Missing English description for " + station.id);
+    }
   });
   verify("Scripts load in safe dependency order", () => {
-    const names = ["stations.js","auth-config.js","auth.js","app.js",
+    const names = ["i18n.js","stations.js","auth-config.js","auth.js","app.js",
       "stats.js","now-playing.js"];
     let last = -1;
     for (const file of names) {
@@ -220,7 +229,7 @@ function validateProject() {
   });
   verify("Optional login remains lazy and no inline third-party SDK in HTML", () => {
     assert(!scriptPaths.some(s=>s.includes("accounts.google.com")), "Google SDK loaded eagerly");
-    assert(read("auth.js").includes('script.src = "https://accounts.google.com/gsi/client?hl=es"'),
+    assert(read("auth.js").includes('script.src = "https://accounts.google.com/gsi/client?hl=" + locale()'),
       "Google optional loading changed");
   });
   for (const label of cases) console.log("PASS "+label);

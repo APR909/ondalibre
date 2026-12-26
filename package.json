@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "Developer-only automated tests for OndaLibre (the site remains static).",
   "scripts": {
-    "test": "node tests/project-integrity.test.cjs && node tests/reconnect.test.cjs && node tests/now-playing.test.cjs && node tests/personal-home.test.cjs && node tests/stats.test.cjs && node tests/auth.test.cjs",
+    "test": "node tests/project-integrity.test.cjs && node tests/i18n.test.cjs && node tests/reconnect.test.cjs && node tests/now-playing.test.cjs && node tests/personal-home.test.cjs && node tests/stats.test.cjs && node tests/auth.test.cjs",
     "test:browser": "playwright test",
     "test:all": "npm test && npm run test:browser"
   },

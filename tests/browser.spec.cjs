@@ -400,3 +400,84 @@ test("mdstrm HLS stations reach live playback through hls.js", { tag: "@live" },
     await expect(page.locator("#nowState")).toHaveText("Parado");
   }
 });
+
+function collectConsoleErrors(page) {
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() !== "error") return;
+    const text = message.text();
+    if (/Failed to load resource|net::ERR_|ERR_FAILED|NS_ERROR_/i.test(text)) return;
+    errors.push(text);
+  });
+  return errors;
+}
+
+test("language switcher translates the UI, persists, and honours ?lang=en", async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await expect(page.getByRole("heading", { name: "Para ti" })).toBeVisible();
+  await expect(page.locator('[data-lang-btn="es"]')).toHaveAttribute("aria-pressed", "true");
+  await page.locator('[data-lang-btn="en"]').click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("heading", { name: "For you" })).toBeVisible();
+  await expect(page.locator("#q")).toHaveAttribute("placeholder", "Search…");
+  await expect(page.locator('[data-nav="about"]')).toHaveText("About");
+  await expect(page.locator(".now-playing-label")).toHaveText("NOW PLAYING");
+  await expect(page.locator("#nowState")).toHaveText("Stopped");
+  await expect(page).toHaveTitle(/Live radio|OndaLibre/);
+  expect(await page.locator('meta[name="description"]').getAttribute("content")).toMatch(/live Spanish radio/i);
+  await page.locator("#q").fill("classical");
+  await expect(page.locator("#list [data-id='radioclasica']")).toHaveCount(1);
+  await expect(page.locator("#list [data-id='radioclasica'] .st-name")).toHaveText("Radio Clásica");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("heading", { name: "For you" })).toBeVisible();
+  await page.goto("/?lang=es", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await expect(page.getByRole("heading", { name: "Para ti" })).toBeVisible();
+  await page.goto("/?lang=en", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.locator('[data-lang-btn="en"]')).toHaveAttribute("aria-pressed", "true");
+  await page.locator('a[data-nav="about"]').click();
+  await expect(page.locator("#about h1")).toHaveText("About OndaLibre");
+  expect(errors, "Unexpected console errors in Spanish/English UI").toEqual([]);
+});
+
+test("English player status labels stay fully visible while connecting, retrying and failing", async ({ page }) => {
+  const desktop = test.info().project.name === "desktop-chromium";
+  await page.setViewportSize(desktop ? { width: 1280, height: 800 } : { width: 390, height: 844 });
+  await page.addInitScript(() => {
+    HTMLMediaElement.prototype.play = function () {
+      return Promise.resolve();
+    };
+    HTMLMediaElement.prototype.pause = function () {};
+    HTMLMediaElement.prototype.load = function () {};
+  });
+  await page.goto("/?lang=en", { waitUntil: "domcontentloaded" });
+  await page.locator("#q").fill("Rock FM");
+  await page.locator("#list [data-id='rockfm'] .st-main").click();
+  await expect(page.locator("#nowState")).toHaveText("Connecting…");
+  await assertFullyVisible(page.locator("#nowState"), "English connecting status");
+  await expect(page.locator("#nowPlayingTitle")).toHaveText("Connecting…");
+  await assertFullyVisible(page.locator("#nowPlayingTitle"), "English connecting now-playing");
+  await expect(page.locator("#nowState")).toHaveAttribute("data-kind", "retrying", { timeout: 10000 });
+  await assertFullyVisible(page.locator("#nowState"), "English retrying status");
+  await expect(page.locator("#nowPlayingTitle")).toHaveText("Retrying…");
+  await assertFullyVisible(page.locator("#nowPlayingTitle"), "English retrying now-playing");
+  await expect(page.locator("#nowState")).toHaveAttribute("data-kind", "error", { timeout: 10000 });
+  await expect(page.locator("#nowState")).toHaveText("Offline. Tap Play.");
+  await assertFullyVisible(page.locator("#nowState"), "English error status");
+  await assertFullyVisible(page.locator("#nowPlayingTitle"), "English error now-playing");
+});
+
+test("Spanish and English homepages load without console errors", async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+  await expect(page.locator("#list li.st")).toHaveCount(60);
+  await page.locator('[data-lang-btn="en"]').click();
+  await expect(page.locator("#list li.st")).toHaveCount(60);
+  await page.locator('a[data-nav="about"]').click();
+  await expect(page.locator("#about")).toBeVisible();
+  await page.locator('[data-lang-btn="es"]').click();
+  await expect(page.locator("#about h1")).toHaveText("Acerca de OndaLibre");
+  expect(errors, "Unexpected console errors").toEqual([]);
+});
