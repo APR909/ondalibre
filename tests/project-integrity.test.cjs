@@ -141,6 +141,31 @@ function validateProject() {
     assert(rock.backgroundUrl === "https://flucast03-o-cloud.flumotion.com/cope/rockfm.mp3",
       "Rock FM is missing the continuous Flumotion MP3");
   });
+  verify("COPE group stations use official HLS plus continuous Flumotion MP3", () => {
+    const expected = {
+      cope: {
+        url: "https://net1-cope.flumotion.com/playlist.m3u8",
+        backgroundUrl: "https://flucast03-o-cloud.flumotion.com/cope/net1.mp3"
+      },
+      cadena100: {
+        url: "https://cadena100-cope.flumotion.com/playlist.m3u8",
+        backgroundUrl: "https://flucast03-o-cloud.flumotion.com/cope/cadena100.mp3"
+      },
+      megastarfm: {
+        url: "https://megastar-cope.flumotion.com/playlist.m3u8",
+        backgroundUrl: "https://flucast03-o-cloud.flumotion.com/cope/megastar.mp3"
+      }
+    };
+    for (const [id, urls] of Object.entries(expected)) {
+      const station = stations.find(s => s.id === id);
+      assert(station && station.type === "hls" && station.url === urls.url,
+        id + " is not using the official HLS playlist");
+      assert(station.backgroundUrl === urls.backgroundUrl,
+        id + " is missing the continuous Flumotion MP3");
+      assert(!/rrcast/i.test(station.url) && !/rrcast/i.test(station.backgroundUrl || ""),
+        id + " still points at an rrcast relay");
+    }
+  });
   verify("CMM Radio stays capped and À Punt uses the live HLS playlist", () => {
     const cmm = stations.find(s => s.id === "cmmradio");
     const apunt = stations.find(s => s.id === "apunt");
