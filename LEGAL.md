@@ -75,7 +75,9 @@ seconds. Google tokens, names, emails and raw account subject identifiers are no
 the history. History stays on the device and is deleted on explicit request or when browser data
 is cleared; sign-out only hides it. Storage and consent requirements must be reviewed for this
 optional functionality under LSSI art. 22.2 and applicable privacy law; this note is not a
-legal determination. Adding remote analytics, ads or embeds would require further review.
+legal determination. Cookie-free Cloudflare Web Analytics is loaded from
+`static.cloudflareinsights.com` and reports to `cloudflareinsights.com`; it sets no cookies.
+Adding ads, cookie-based analytics or embeds would require further review.
 
 ### 2.7 Personal data — small residual
 - The optional “Ahora suena” feature may retrieve track titles from the public Tuneping
@@ -151,6 +153,6 @@ secret. Files carry SPDX licence identifiers.
 - [ ] Serve over HTTPS.
 - [ ] If enabling Google login, create an OAuth Web client, configure allowed origins and consent/branding, and review the new third-party data flow and privacy text.
 - [ ] Review permission/terms for remote station logos and the privacy implications of image-host requests.
-- [ ] Do not add analytics, ads, web fonts or embeds without revisiting 2.6.
+- [ ] Do not add ads, cookie-based analytics, web fonts or embeds without revisiting 2.6.
 - [ ] Remove any station within a few days if its broadcaster asks.
 - [ ] Re-test the stream URLs from time to time; broadcasters change them.
