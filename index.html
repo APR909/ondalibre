@@ -229,7 +229,7 @@
 
     <h2 data-i18n="about.privacy">Privacidad</h2>
     <ul>
-      <li data-i18n="about.privacy1">OndaLibre no establece cookies propias ni incorpora analítica remota o publicidad. Tus estadísticas personales de escucha solo se calculan en este dispositivo cuando inicias sesión. Los servidores de emisión se contactan cuando eliges una radio.</li>
+      <li data-i18n="about.privacy1">OndaLibre no establece cookies propias ni incorpora publicidad. Tus estadísticas personales de escucha solo se calculan en este dispositivo cuando inicias sesión. Los servidores de emisión se contactan cuando eliges una radio.</li>
       <li data-i18n="about.privacy2">Los logos de las emisoras se cargan desde proveedores externos (por ejemplo, Facebook, X/Twitter o Wikimedia) al mostrarse en la lista o en el reproductor. Esos servicios pueden recibir tu dirección IP y datos técnicos de la conexión. Las imágenes se cargan sin enviar la URL de procedencia; puedes bloquearlas con ajustes del navegador.</li>
       <li data-i18n-html="about.privacy3">Al escuchar emisoras musicales configuradas para «Ahora suena», la aplicación puede consultar el servicio público <a href="https://tuneping.com/es/" target="_blank" rel="noopener noreferrer">Tuneping</a>, que indexa metadatos de emisiones, o el servidor AzuraCast de Gozadera FM. Los proveedores pueden recibir tu dirección IP y datos técnicos. Estas consultas solo se realizan con la emisión activa y la página visible, sin enviar credenciales, cuenta de Google, favoritas ni estadísticas. La información puede no estar disponible y no implica que el proveedor tenga una relación con OndaLibre.</li>
       <li data-i18n-html="about.privacy4">Si abres el panel de acceso con Google y está configurado, se carga Google Identity Services desde los servidores de Google. Al iniciar sesión, Google devuelve datos básicos de tu cuenta (nombre y correo) para mostrarlos en la interfaz. OndaLibre no guarda el token ni tu perfil y no dispone de una base de datos de usuarios. Google puede tratar datos conforme a su propia política de privacidad. <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Privacidad de Google</a>.</li>
@@ -239,6 +239,7 @@
       <li data-i18n="about.privacy8">Las emisiones de audio directo se reproducen mediante el reproductor nativo del navegador, sin exigir cabeceras CORS a los servidores de las radios. Esto evita fallos y reconexiones innecesarias, pero el proveedor de emisión recibe tu dirección IP y puede tratar datos técnicos de conexión. Las posibles cookies de terceros se rigen por las políticas y ajustes del navegador. OndaLibre no establece cookies propias ni transmite datos de Google o favoritos a las emisoras.</li>
       <li data-i18n="about.privacy9">Las fuentes HLS procesadas mediante hls.js sí requieren que sus servidores permitan el acceso CORS a los fragmentos. La reconexión no puede eludir restricciones del navegador ni garantizar reproducción en segundo plano en Brave para Android.</li>
       <li data-i18n="about.privacy10">El servidor que aloja esta página (por ejemplo, GitHub Pages) puede registrar tu dirección IP en sus registros técnicos, como cualquier sitio web.</li>
+      <li data-i18n="about.privacy11">Esta página usa Cloudflare Web Analytics sin cookies para medir visitas de forma agregada. Cloudflare puede recibir tu dirección IP y datos técnicos de la carga.</li>
     </ul>
 
     <h2 data-i18n="about.legal">Aviso legal</h2>
@@ -342,5 +343,6 @@
 <script src="app.js"></script>
 <script src="stats.js"></script>
 <script src="now-playing.js"></script>
+<script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "c4a35b8726b5447ab8ff40711d4bd956"}'></script>
 </body>
 </html>

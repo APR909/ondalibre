@@ -8,7 +8,7 @@ nacionales, autonómicas y locales desde una interfaz rápida y luminosa para m�
 - Static files only: no backend, no build step, no required account
 - Spanish and English interface, with `?lang=en` / `?lang=es` links and a saved ES/EN choice
 - Personalized home with one-tap favorites and recent stations, stored locally without sign-in
-- No first-party cookies or remote analytics; personal listening history stays on-device. A few high-traffic stream hosts may be preconnected on page load; other audio hosts are contacted on playback, logo providers when station images appear, and Google only when the account panel is opened
+- No first-party cookies; cookie-free Cloudflare Web Analytics counts visits in aggregate. Personal listening history stays on-device. A few high-traffic stream hosts may be preconnected on page load; other audio hosts are contacted on playback, logo providers when station images appear, and Google only when the account panel is opened
 - Animated mini equalizer in the player while audio is actually playing (respects reduced-motion settings)
 - Compact **Ahora suena** panel: current track title/artist when a supported station provides public data; otherwise an accurate station-category description
 - Optional Google Identity Services sign-in and private listening rankings, saved per account in this browser
@@ -467,7 +467,7 @@ line in the About view, and check the project name is free to use.
 Optional hardening if your host lets you set headers (GitHub Pages does not):
 
 ```
-Content-Security-Policy: default-src 'self'; script-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; connect-src https:; media-src https: blob:; worker-src blob:; img-src 'self' data: https://*.googleusercontent.com; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'
+Content-Security-Policy: default-src 'self'; script-src 'self' https://accounts.google.com https://static.cloudflareinsights.com; frame-src https://accounts.google.com; connect-src https:; media-src https: blob:; worker-src blob:; img-src 'self' data: https://*.googleusercontent.com; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'
 ```
 
 ## Licence
