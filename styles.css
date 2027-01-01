@@ -59,7 +59,7 @@
 
 /* ---------- base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-padding-bottom: calc(var(--player-h) + 24px + env(safe-area-inset-bottom)); }
+html { -webkit-text-size-adjust: 100%; overflow-y: scroll; scrollbar-gutter: stable; scroll-padding-bottom: calc(var(--player-h) + 24px + env(safe-area-inset-bottom)); }
 body {
   margin: 0;
   background:
@@ -618,7 +618,7 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20
 .personal-quick[data-active="true"] .personal-quick-sub { color: var(--accent); }
 .personal-quick-icon { flex: none; display: grid; place-items: center; color: var(--accent); }
 .personal-quick-icon svg { width: 15px; height: 15px; }
-#list { scroll-margin-top: 14px; }
+#list { scroll-margin-top: 14px; min-height: 60vh; }
 @media (max-width: 600px) {
   .personal-home { margin: 16px 0 22px; padding: 13px; }
   .personal-grid { grid-template-columns: minmax(0, 1fr); gap: 15px; }
