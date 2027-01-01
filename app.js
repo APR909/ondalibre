@@ -161,7 +161,7 @@
   }
 
   /* ---------- views (#about) ---------- */
-  function route() {
+  function route(resetScroll = true) {
     const hash = location.hash.slice(1);
     const available = root.dataset.authenticated === "true";
     const view = hash === "about" ? "about"
@@ -174,9 +174,9 @@
     if (i18n()) i18n().applyMeta();
     else document.title = ({ about: "Acerca de", "stats-radios": "Mis radios",
       "stats-genres": "Mis géneros", home: "Radio en directo" })[view] + " · OndaLibre";
-    window.scrollTo(0, 0);
+    if (resetScroll) window.scrollTo(0, 0);
   }
-  window.addEventListener("hashchange", route);
+  window.addEventListener("hashchange", () => route(true));
 
   /* ---------- grouped catalogue filters ---------- */
   const REGION_LABELS = {
@@ -442,9 +442,12 @@
 
   function syncPlayerFav() {
     const btn = $("#playerFav");
-    if (!btn) return;
-    btn.disabled = !current;
-    btn.setAttribute("aria-pressed", String(!!(current && favs.has(current.id))));
+    if (btn) {
+      btn.disabled = !current;
+      btn.setAttribute("aria-pressed", String(!!(current && favs.has(current.id))));
+    }
+    const shareBtn = $("#playerShare");
+    if (shareBtn) shareBtn.disabled = !current;
   }
 
   /* Updates rows in place so keyboard focus is never lost. */
@@ -1302,6 +1305,45 @@
       renderPersonal();
     });
   }
+  if ($("#playerShare")) {
+    $("#playerShare").addEventListener("click", async () => {
+      if (!current) return;
+      const shareUrl = new URL(location.href);
+      shareUrl.hash = "";
+      shareUrl.searchParams.set("station", current.id);
+      const href = shareUrl.href;
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          await navigator.clipboard.writeText(href);
+          showToast(t("toast.linkCopied", "Enlace copiado."));
+          return;
+        }
+      } catch { /* fallback below */ }
+      if (typeof window.prompt === "function") window.prompt(t("player.share", "Copiar enlace de la emisora"), href);
+    });
+  }
+  let sleepTimeout = 0;
+  const sleepSelect = $("#sleepTimer");
+  if (sleepSelect) {
+    sleepSelect.addEventListener("change", () => {
+      clearTimeout(sleepTimeout);
+      sleepTimeout = 0;
+      const mins = Number(sleepSelect.value) || 0;
+      sleepSelect.dataset.active = String(mins > 0);
+      if (!mins) {
+        showToast(t("toast.sleepOff", "Temporizador desactivado."));
+        return;
+      }
+      showToast(t("toast.sleepSet", "Se apagará en {mins} min.", { mins }));
+      sleepTimeout = setTimeout(() => {
+        sleepTimeout = 0;
+        sleepSelect.value = "0";
+        sleepSelect.dataset.active = "false";
+        stop();
+        showToast(t("toast.sleepDone", "Temporizador finalizado."));
+      }, mins * 60 * 1000);
+    });
+  }
   if ($("#btnExport")) {
     $("#btnExport").addEventListener("click", () => {
       const payload = JSON.stringify({
@@ -1417,6 +1459,10 @@
       e.preventDefault();
       const input = $("#q");
       if (input && typeof input.focus === "function") { input.focus(); input.select && input.select(); }
+    } else if (e.key === "m" || e.key === "M") {
+      e.preventDefault();
+      audio.muted = !audio.muted;
+      syncVolume();
     } else if (e.code === "Space" && !t.closest("button, a")) { e.preventDefault(); toggle(); }
     else if (e.key === "ArrowRight") step(1, true);
     else if (e.key === "ArrowLeft") step(-1, true);
@@ -1453,7 +1499,7 @@
     renderPersonal();
     if (!current) $("#nowName").textContent = t("player.choose", "Elige una emisora");
     setState(state, stateLabelKey || null, stateLabelVars);
-    route();
+    route(false);
   }
   document.addEventListener("ondalibre:lang", refreshLanguage);
 
@@ -1475,9 +1521,25 @@
   renderFilterOptions();
   renderChips();
   renderList();
-  const last = all().find((s) => s.id === load(KEY.last, null));
-  if (last) { select(last); syncList(); }
-  else $("#nowName").textContent = t("player.choose", "Elige una emisora");
+  let linkedId = "";
+  try {
+    linkedId = new URLSearchParams(location.search).get("station") || "";
+    if (!linkedId && location.hash && location.hash.startsWith("#station=")) {
+      linkedId = decodeURIComponent(location.hash.slice("#station=".length));
+    }
+  } catch { /* ignore malformed URL */ }
+  const linked = linkedId ? all().find((s) => s.id === linkedId) : null;
+  const initial = linked || all().find((s) => s.id === load(KEY.last, null));
+  if (initial) {
+    select(initial);
+    syncList();
+    if (linked) {
+      const row = document.querySelector("#list .st[data-id=\"" + linked.id + "\"]");
+      if (row && typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "center" });
+    }
+  } else {
+    $("#nowName").textContent = t("player.choose", "Elige una emisora");
+  }
   setState(state);
   renderPersonal();
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {

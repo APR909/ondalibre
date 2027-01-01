@@ -65,6 +65,7 @@
   <symbol id="i-star" viewBox="0 0 24 24"><polygon points="12,3 14.6,9.2 21.3,9.7 16.2,14.1 17.8,20.6 12,17.1 6.2,20.6 7.8,14.1 2.7,9.7 9.4,9.2" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
   <symbol id="i-out" viewBox="0 0 24 24"><path d="M8 16 16 8M9.5 8H16v6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M15 8a3 3 0 1 0-2.8-4 3 3 0 0 0 2.8 4ZM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm9 7a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8.6 10.6l3.8-2.2M8.6 13.4l3.8 2.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
 <div class="wrap">
@@ -246,6 +247,8 @@
     <dl class="keys">
       <dt data-i18n-html="about.keySpace"><kbd>Espacio</kbd></dt><dd data-i18n="about.keySpaceDd">Reproducir o detener</dd>
       <dt data-i18n-html="about.keyArrows"><kbd>←</kbd> <kbd>→</kbd></dt><dd data-i18n="about.keyArrowsDd">Emisora anterior o siguiente</dd>
+      <dt data-i18n-html="about.keySearch"><kbd>/</kbd></dt><dd data-i18n="about.keySearchDd">Enfocar el buscador</dd>
+      <dt data-i18n-html="about.keyMute"><kbd>M</kbd></dt><dd data-i18n="about.keyMuteDd">Silenciar o reactivar el sonido</dd>
     </dl>
 
     <h2 data-i18n="about.privacy">Privacidad</h2>
@@ -322,6 +325,7 @@
     <button type="button" class="playbtn" id="play" data-i18n-aria="player.play" aria-label="Reproducir" disabled><svg><use id="playIco" href="#i-play"/></svg></button>
     <button type="button" class="ico" id="next" data-i18n-aria="player.next" aria-label="Emisora siguiente"><svg><use href="#i-next"/></svg></button>
     <button type="button" class="ico player-fav" id="playerFav" aria-pressed="false" data-i18n-aria="player.favorite" aria-label="Añadir o quitar de favoritas" disabled><svg><use href="#i-star"/></svg></button>
+    <button type="button" class="ico player-share" id="playerShare" data-i18n-aria="player.share" aria-label="Copiar enlace de la emisora" disabled><svg><use href="#i-share"/></svg></button>
     <div class="eq-bars" id="eqBars" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
     <div class="now-art" id="nowArt" hidden aria-hidden="true"></div>
     <div class="now">
@@ -338,6 +342,12 @@
       <span class="now-playing-detail" id="nowPlayingDetail">Contenido de la emisión</span>
     </div>
     <div class="vol-control">
+      <select id="sleepTimer" class="sleep-select" data-i18n-aria="player.sleepAria" aria-label="Temporizador de apagado">
+        <option value="0" data-i18n="player.sleepOff">⏱ Apagado</option>
+        <option value="15" data-i18n="player.sleep15">⏱ 15 min</option>
+        <option value="30" data-i18n="player.sleep30">⏱ 30 min</option>
+        <option value="60" data-i18n="player.sleep60">⏱ 60 min</option>
+      </select>
       <input id="vol" class="vol" type="range" min="0" max="100" value="80" data-i18n-aria="player.volume" aria-label="Volumen">
       <output id="volValue" class="vol-value" for="vol" aria-hidden="true">80%</output>
     </div>

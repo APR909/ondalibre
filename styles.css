@@ -381,6 +381,11 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20
 .player-fav svg { fill: none; }
 .player-fav[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 .player-fav[aria-pressed="true"] svg { fill: currentColor; }
+.sleep-select {
+  background: var(--surface); color: var(--muted); border: var(--bw) solid var(--line);
+  border-radius: 6px; padding: 4px 6px; font: inherit; font-size: .75rem; min-height: 30px; cursor: pointer;
+}
+.sleep-select[data-active="true"] { color: var(--accent); border-color: var(--accent); }
 .personal-backup { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 10px; }
 .personal-home[data-empty="true"] .personal-backup { margin-top: 6px; justify-content: flex-start; }
 .toast {
