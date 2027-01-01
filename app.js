@@ -222,18 +222,19 @@
   }
 
   function visible() {
-    const q = normalizeSearch(query);
+    const terms = normalizeSearch(query).split(/\s+/).filter(Boolean);
     return all().filter((station) => {
       if (onlyFavs && !favs.has(station.id)) return false;
       if (contentFilter !== "all" && stationType(station) !== contentFilter) return false;
       if (genreFilter !== "all" && station.genre !== genreFilter) return false;
       if (!matchesRegion(station)) return false;
+      if (!terms.length) return true;
       const regionName = stationRegion(station);
-      const haystack = i18n()
+      const haystack = normalizeSearch(i18n()
         ? i18n().searchBlob(station, regionName)
         : [station.name, station.desc, station.genre,
-          REGION_LABELS[regionName] || regionName, ...(station.tags || [])].join(" ");
-      return !q || normalizeSearch(haystack).includes(q);
+          REGION_LABELS[regionName] || regionName, ...(station.tags || [])].join(" "));
+      return terms.every((term) => haystack.includes(term));
     });
   }
 
@@ -279,7 +280,7 @@
   }
 
   function activePreset() {
-    if (onlyFavs || query.trim() || genreFilter !== "all") return "";
+    if (genreFilter !== "all") return "";
     if (contentFilter === "all" && regionFilter === "all") return "all";
     if (contentFilter === "music" && regionFilter === "all") return "music";
     if (contentFilter === "news" && regionFilter === "all") return "news";
@@ -1143,9 +1144,9 @@
     if (!button) return;
     const preset = button.dataset.preset;
     if (!QUICK_FILTERS.some((item) => item.id === preset)) return;
-    resetFilters();
-    if (preset === "music" || preset === "news") contentFilter = preset;
-    if (preset === "granada") regionFilter = "granada";
+    contentFilter = (preset === "music" || preset === "news") ? preset : "all";
+    genreFilter = "all";
+    regionFilter = preset === "granada" ? "granada" : "all";
     renderFilterOptions();
     renderList();
   });
@@ -1234,7 +1235,11 @@
     if (e.ctrlKey || e.metaKey || e.altKey || $("#dlg").open) return;
     const t = e.target;
     if (t.closest("input, textarea, select, [contenteditable]")) return;
-    if (e.code === "Space" && !t.closest("button, a")) { e.preventDefault(); toggle(); }
+    if (e.key === "/") {
+      e.preventDefault();
+      const input = $("#q");
+      if (input && typeof input.focus === "function") { input.focus(); input.select && input.select(); }
+    } else if (e.code === "Space" && !t.closest("button, a")) { e.preventDefault(); toggle(); }
     else if (e.key === "ArrowRight") step(1);
     else if (e.key === "ArrowLeft") step(-1);
   });
