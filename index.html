@@ -9,9 +9,23 @@
 <title>OndaLibre · radio en directo con estilo neón</title>
 <meta name="description" content="OndaLibre: radio española en directo con identidad neón, 60 emisoras, favoritas, filtros regionales y PWA. Código abierto y sin cuentas obligatorias.">
 <meta name="theme-color" content="#0b0717">
+<link rel="canonical" href="https://apr909.github.io/ondalibre/">
+<link rel="alternate" hreflang="es" href="https://apr909.github.io/ondalibre/">
+<link rel="alternate" hreflang="en" href="https://apr909.github.io/ondalibre/?lang=en">
+<link rel="alternate" hreflang="x-default" href="https://apr909.github.io/ondalibre/">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://apr909.github.io/ondalibre/">
 <meta property="og:title" content="OndaLibre · radio en directo">
 <meta property="og:description" content="OndaLibre: radio española en directo con identidad neón, 60 emisoras, favoritas, filtros regionales y PWA. Código abierto y sin cuentas obligatorias.">
+<meta property="og:image" content="https://apr909.github.io/ondalibre/assets/social-preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="es_ES">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="OndaLibre · radio en directo">
+<meta name="twitter:description" content="OndaLibre: radio española en directo con identidad neón, 60 emisoras, favoritas, filtros regionales y PWA. Código abierto y sin cuentas obligatorias.">
+<meta name="twitter:image" content="https://apr909.github.io/ondalibre/assets/social-preview.png">
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -51,6 +65,7 @@
   <symbol id="i-star" viewBox="0 0 24 24"><polygon points="12,3 14.6,9.2 21.3,9.7 16.2,14.1 17.8,20.6 12,17.1 6.2,20.6 7.8,14.1 2.7,9.7 9.4,9.2" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
   <symbol id="i-out" viewBox="0 0 24 24"><path d="M8 16 16 8M9.5 8H16v6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M15 8a3 3 0 1 0-2.8-4 3 3 0 0 0 2.8 4ZM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm9 7a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8.6 10.6l3.8-2.2M8.6 13.4l3.8 2.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
 <div class="wrap">
@@ -93,7 +108,13 @@
   <!-- ============ Stations ============ -->
   <main id="home">
     <h1 class="sr" data-i18n="home.sr">Emisoras en directo</h1>
-    <section id="personalHome" class="personal-home" aria-labelledby="personalTitle">
+    <div class="tools">
+      <input id="q" class="input" type="search" placeholder="Buscar…" data-i18n-placeholder="search.placeholder" data-i18n-aria="search.aria" aria-label="Buscar emisora" autocomplete="off">
+      <button type="button" class="btn" id="btnFav" aria-pressed="false" data-i18n="btn.favorites">Favoritas</button>
+      <button type="button" class="btn" id="btnAdd" data-i18n="btn.add">Añadir</button>
+    </div>
+    <section id="personalHome" class="personal-home" data-empty="true" aria-labelledby="personalTitle">
+      <p id="personalEmptyHint" class="personal-empty-compact" data-i18n="personal.emptyCompact">Para ti: marca favoritas o reproduce una radio para ver tus accesos rápidos aquí.</p>
       <div class="personal-intro">
         <div>
           <p class="personal-eyebrow" data-i18n="personal.eyebrow">TU RADIO, A TU MANERA</p>
@@ -121,18 +142,19 @@
           </div>
         </section>
       </div>
+      <div class="personal-backup">
+        <button type="button" id="btnExport" class="personal-link" data-i18n="personal.export">Exportar JSON</button>
+        <button type="button" id="btnImport" class="personal-link" data-i18n="personal.import">Importar JSON</button>
+        <input id="importFile" type="file" accept="application/json,.json" hidden>
+      </div>
     </section>
-    <div class="tools">
-      <input id="q" class="input" type="search" placeholder="Buscar…" data-i18n-placeholder="search.placeholder" data-i18n-aria="search.aria" aria-label="Buscar emisora" autocomplete="off">
-      <button type="button" class="btn" id="btnFav" aria-pressed="false" data-i18n="btn.favorites">Favoritas</button>
-      <button type="button" class="btn" id="btnAdd" data-i18n="btn.add">Añadir</button>
-    </div>
-    <section class="filter-panel" aria-labelledby="filterTitle">
+    <section id="filterPanel" class="filter-panel" aria-labelledby="filterTitle">
       <div class="filter-heading">
         <h2 id="filterTitle" data-i18n="filter.title">Explorar emisoras</h2>
+        <button type="button" id="filterToggle" class="filter-toggle" aria-expanded="false" aria-controls="filterGrid" data-i18n="filter.toggle">Filtros</button>
         <p data-i18n="filter.help">Combina los filtros para encontrar lo que buscas.</p>
       </div>
-      <div class="filter-grid">
+      <div id="filterGrid" class="filter-grid">
         <div class="filter-field">
           <label for="filterType" data-i18n="filter.content">Contenido</label>
           <select id="filterType" class="filter-select">
@@ -225,12 +247,14 @@
     <dl class="keys">
       <dt data-i18n-html="about.keySpace"><kbd>Espacio</kbd></dt><dd data-i18n="about.keySpaceDd">Reproducir o detener</dd>
       <dt data-i18n-html="about.keyArrows"><kbd>←</kbd> <kbd>→</kbd></dt><dd data-i18n="about.keyArrowsDd">Emisora anterior o siguiente</dd>
+      <dt data-i18n-html="about.keySearch"><kbd>/</kbd></dt><dd data-i18n="about.keySearchDd">Enfocar el buscador</dd>
+      <dt data-i18n-html="about.keyMute"><kbd>M</kbd></dt><dd data-i18n="about.keyMuteDd">Silenciar o reactivar el sonido</dd>
     </dl>
 
     <h2 data-i18n="about.privacy">Privacidad</h2>
     <ul>
       <li data-i18n="about.privacy1">OndaLibre no establece cookies propias ni incorpora publicidad. Tus estadísticas personales de escucha solo se calculan en este dispositivo cuando inicias sesión. Los servidores de emisión se contactan cuando eliges una radio.</li>
-      <li data-i18n="about.privacy2">Los logos de las emisoras se cargan desde proveedores externos (por ejemplo, Facebook, X/Twitter o Wikimedia) al mostrarse en la lista o en el reproductor. Esos servicios pueden recibir tu dirección IP y datos técnicos de la conexión. Las imágenes se cargan sin enviar la URL de procedencia; puedes bloquearlas con ajustes del navegador.</li>
+      <li data-i18n="about.privacy2">Los logos de las emisoras se cargan desde servidores de terceros (por ejemplo, Facebook, X/Twitter o Wikimedia) al mostrarse en la lista o en el reproductor. Esos proveedores pueden recibir tu dirección IP, datos técnicos de la conexión y establecer cookies de terceros según sus políticas y los ajustes de tu navegador. Las imágenes se cargan en diferido y sin enviar la URL de procedencia; puedes bloquearlas en tu navegador.</li>
       <li data-i18n-html="about.privacy3">Al escuchar emisoras musicales configuradas para «Ahora suena», la aplicación puede consultar el servicio público <a href="https://tuneping.com/es/" target="_blank" rel="noopener noreferrer">Tuneping</a>, que indexa metadatos de emisiones, o el servidor AzuraCast de Gozadera FM. Los proveedores pueden recibir tu dirección IP y datos técnicos. Estas consultas solo se realizan con la emisión activa y la página visible, sin enviar credenciales, cuenta de Google, favoritas ni estadísticas. La información puede no estar disponible y no implica que el proveedor tenga una relación con OndaLibre.</li>
       <li data-i18n-html="about.privacy4">Si abres el panel de acceso con Google y está configurado, se carga Google Identity Services desde los servidores de Google. Al iniciar sesión, Google devuelve datos básicos de tu cuenta (nombre y correo) para mostrarlos en la interfaz. OndaLibre no guarda el token ni tu perfil y no dispone de una base de datos de usuarios. Google puede tratar datos conforme a su propia política de privacidad. <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Privacidad de Google</a>.</li>
       <li data-i18n="about.privacy5">Tus preferencias, incluidas las emisoras favoritas y las escuchadas recientemente, se guardan solo en el almacenamiento local de tu navegador y no se envían a OndaLibre ni a Google. El historial reciente registra como máximo ocho emisoras y solo después de comenzar la reproducción; puedes borrarlo desde «Para ti» o desde los ajustes del navegador.</li>
@@ -257,10 +281,9 @@
       <strong>Retirada de enlaces.</strong> Si representas a una emisora y quieres que se retire o se
       corrija su enlace, escribe al responsable de esta copia y se hará sin demora.
     </p>
-    <!-- TODO before publishing: replace the next paragraph with who runs this copy and a contact address. -->
     <p data-i18n-html="about.owner">
-      <strong>Responsable de esta copia:</strong>
-      <span class="todo">[pendiente: nombre y contacto de quien publica esta página]</span>
+      <strong>Contacto y avisos:</strong>
+      <a href="https://github.com/APR909/ondalibre/issues" target="_blank" rel="noopener noreferrer">Incidencias en GitHub (APR909/ondalibre)</a>
     </p>
 
     <h2 data-i18n="about.license">Licencia</h2>
@@ -301,11 +324,17 @@
     <button type="button" class="ico" id="prev" data-i18n-aria="player.prev" aria-label="Emisora anterior"><svg><use href="#i-prev"/></svg></button>
     <button type="button" class="playbtn" id="play" data-i18n-aria="player.play" aria-label="Reproducir" disabled><svg><use id="playIco" href="#i-play"/></svg></button>
     <button type="button" class="ico" id="next" data-i18n-aria="player.next" aria-label="Emisora siguiente"><svg><use href="#i-next"/></svg></button>
+    <button type="button" class="ico player-fav" id="playerFav" aria-pressed="false" data-i18n-aria="player.favorite" aria-label="Añadir o quitar de favoritas" disabled><svg><use href="#i-star"/></svg></button>
+    <button type="button" class="ico player-share" id="playerShare" data-i18n-aria="player.share" aria-label="Copiar enlace de la emisora" disabled><svg><use href="#i-share"/></svg></button>
     <div class="eq-bars" id="eqBars" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
     <div class="now-art" id="nowArt" hidden aria-hidden="true"></div>
     <div class="now">
       <div class="now-name" id="nowName">Elige una emisora</div>
       <div class="now-state" id="nowState" role="status">Parado</div>
+      <div class="now-actions" id="nowActions" hidden>
+        <button type="button" class="btn now-act" id="btnRetry" data-i18n="player.retryBtn">Reintentar</button>
+        <button type="button" class="btn now-act" id="btnNextErr" data-i18n="player.nextBtn">Siguiente emisora</button>
+      </div>
     </div>
     <div class="now-playing" id="nowPlaying" data-i18n-aria="now.aria" aria-label="Información sobre lo que está sonando" role="status" aria-live="polite" aria-atomic="true">
       <span class="now-playing-label" data-i18n="now.label">AHORA SUENA</span>
@@ -313,6 +342,12 @@
       <span class="now-playing-detail" id="nowPlayingDetail">Contenido de la emisión</span>
     </div>
     <div class="vol-control">
+      <select id="sleepTimer" class="sleep-select" data-i18n-aria="player.sleepAria" aria-label="Temporizador de apagado">
+        <option value="0" data-i18n="player.sleepOff">⏱ Apagado</option>
+        <option value="15" data-i18n="player.sleep15">⏱ 15 min</option>
+        <option value="30" data-i18n="player.sleep30">⏱ 30 min</option>
+        <option value="60" data-i18n="player.sleep60">⏱ 60 min</option>
+      </select>
       <input id="vol" class="vol" type="range" min="0" max="100" value="80" data-i18n-aria="player.volume" aria-label="Volumen">
       <output id="volValue" class="vol-value" for="vol" aria-hidden="true">80%</output>
     </div>
@@ -333,6 +368,11 @@
     </div>
   </form>
 </dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden>
+  <span id="toastMsg"></span>
+  <button type="button" id="toastUndo" class="btn toast-btn" hidden data-i18n="toast.undo">Deshacer</button>
+</div>
 
 <audio id="audio" preload="none"></audio>
 <script src="lib/hls.light.min.js"></script>

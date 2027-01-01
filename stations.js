@@ -125,6 +125,8 @@ window.STATIONS = [
     // Official direct MP3. Ordinary <audio> playback does not require CORS.
     cors: "no-cors",
     url: "https://bbkissfm.kissfmradio.cires21.com/kissfm.mp3",
+    // Final stream endpoint with CORS headers for MSE fallback (the 301 redirect omits ACAO).
+    corsUrl: "https://bbkissfm.kissfmradio.cires21.com:8443/kissfm/mp3/icecast.audio",
     metadataSource: { type: "tuneping", query: "Kiss FM", names: ["Kiss FM","KissFM"] },
     logo: "https://graph.facebook.com/kissfm.es/picture?width=200&height=200",
     site: "https://www.kissfm.es/player/" },

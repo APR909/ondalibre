@@ -229,7 +229,19 @@
       if (track) {
         show(track.title, track.artist,
           station.nowPlayingApi ? t("now.providerStation", "Emisora") : "Tuneping");
-      } else fallback(station);
+        if (typeof CustomEvent === "function" && typeof document.dispatchEvent === "function") {
+          document.dispatchEvent(new CustomEvent("ondalibre:track", {
+            detail: { stationId: station.id, title: track.title, artist: track.artist }
+          }));
+        }
+      } else {
+        fallback(station);
+        if (typeof CustomEvent === "function" && typeof document.dispatchEvent === "function") {
+          document.dispatchEvent(new CustomEvent("ondalibre:track", {
+            detail: { stationId: station.id, title: "", artist: "" }
+          }));
+        }
+      }
     } catch (error) {
       if (!relevant(station, seq)) return;
       delay = FAILURE_INTERVAL_MS;

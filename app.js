@@ -34,7 +34,7 @@
   } catch { /* Audio Session API is experimental and optional */ }
 
   /* ---------- storage (fails soft when unavailable) ---------- */
-  const KEY = { favs: "ondalibre.favs", custom: "ondalibre.custom", vol: "ondalibre.vol", last: "ondalibre.last", theme: "ondalibre.theme", recents: "ondalibre.recents.v1" };
+  const KEY = { favs: "ondalibre.favs", custom: "ondalibre.custom", vol: "ondalibre.vol", last: "ondalibre.last", theme: "ondalibre.theme", recents: "ondalibre.recents.v1", source: "ondalibre.source.v1" };
   const load = (k, fallback) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? fallback; } catch { return fallback; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } };
 
@@ -57,6 +57,22 @@
   let recents = Array.isArray(savedRecents)
     ? [...new Set(savedRecents.filter((id) => typeof id === "string" && id.length <= 100))].slice(0, 8)
     : [];
+  const VALID_SOURCES = new Set(["hls", "continuous", "native", "mse"]);
+  const rawSources = load(KEY.source, null);
+  const workingSources = Object.create(null);
+  if (rawSources && typeof rawSources === "object" && !Array.isArray(rawSources)) {
+    for (const [id, mode] of Object.entries(rawSources).slice(0, 100)) {
+      if (typeof id === "string" && id.length <= 100 && VALID_SOURCES.has(mode)) workingSources[id] = mode;
+    }
+  }
+  function rememberSource(station, mode) {
+    if (!station || !VALID_SOURCES.has(mode)) return;
+    if (workingSources[station.id] === mode) return;
+    workingSources[station.id] = mode;
+    const keys = Object.keys(workingSources);
+    if (keys.length > 100) delete workingSources[keys[0]];
+    save(KEY.source, { ...workingSources });
+  }
   let contentFilter = "all";
   let genreFilter = "all";
   let regionFilter = "all";
@@ -145,7 +161,7 @@
   }
 
   /* ---------- views (#about) ---------- */
-  function route() {
+  function route(resetScroll = true) {
     const hash = location.hash.slice(1);
     const available = root.dataset.authenticated === "true";
     const view = hash === "about" ? "about"
@@ -158,9 +174,9 @@
     if (i18n()) i18n().applyMeta();
     else document.title = ({ about: "Acerca de", "stats-radios": "Mis radios",
       "stats-genres": "Mis géneros", home: "Radio en directo" })[view] + " · OndaLibre";
-    window.scrollTo(0, 0);
+    if (resetScroll) window.scrollTo(0, 0);
   }
-  window.addEventListener("hashchange", route);
+  window.addEventListener("hashchange", () => route(true));
 
   /* ---------- grouped catalogue filters ---------- */
   const REGION_LABELS = {
@@ -206,18 +222,19 @@
   }
 
   function visible() {
-    const q = normalizeSearch(query);
+    const terms = normalizeSearch(query).split(/\s+/).filter(Boolean);
     return all().filter((station) => {
       if (onlyFavs && !favs.has(station.id)) return false;
       if (contentFilter !== "all" && stationType(station) !== contentFilter) return false;
       if (genreFilter !== "all" && station.genre !== genreFilter) return false;
       if (!matchesRegion(station)) return false;
+      if (!terms.length) return true;
       const regionName = stationRegion(station);
-      const haystack = i18n()
+      const haystack = normalizeSearch(i18n()
         ? i18n().searchBlob(station, regionName)
         : [station.name, station.desc, station.genre,
-          REGION_LABELS[regionName] || regionName, ...(station.tags || [])].join(" ");
-      return !q || normalizeSearch(haystack).includes(q);
+          REGION_LABELS[regionName] || regionName, ...(station.tags || [])].join(" "));
+      return terms.every((term) => haystack.includes(term));
     });
   }
 
@@ -263,7 +280,7 @@
   }
 
   function activePreset() {
-    if (onlyFavs || query.trim() || genreFilter !== "all") return "";
+    if (genreFilter !== "all") return "";
     if (contentFilter === "all" && regionFilter === "all") return "all";
     if (contentFilter === "music" && regionFilter === "all") return "music";
     if (contentFilter === "news" && regionFilter === "all") return "news";
@@ -376,6 +393,8 @@
       t("personal.recentsEmptyJs", "Las radios que escuches aparecerán aquí.")));
     $("#personalShowFavorites").hidden = favorites.length === 0;
     $("#personalClearRecents").hidden = recents.length === 0;
+    const personalHome = $("#personalHome");
+    if (personalHome && personalHome.dataset) personalHome.dataset.empty = String(favorites.length === 0 && recentStations.length === 0);
     syncPersonal();
   }
 
@@ -405,8 +424,35 @@
     renderPersonal();
   }
 
+  let toastTimer = 0;
+  let toastUndoAction = null;
+  function showToast(message, onUndo = null) {
+    const box = $("#toast"), msg = $("#toastMsg"), undoBtn = $("#toastUndo");
+    if (!box || !msg) return;
+    clearTimeout(toastTimer);
+    msg.textContent = message;
+    toastUndoAction = typeof onUndo === "function" ? onUndo : null;
+    if (undoBtn) undoBtn.hidden = !toastUndoAction;
+    box.hidden = false;
+    toastTimer = setTimeout(() => {
+      box.hidden = true;
+      toastUndoAction = null;
+    }, toastUndoAction ? 6000 : 3500);
+  }
+
+  function syncPlayerFav() {
+    const btn = $("#playerFav");
+    if (btn) {
+      btn.disabled = !current;
+      btn.setAttribute("aria-pressed", String(!!(current && favs.has(current.id))));
+    }
+    const shareBtn = $("#playerShare");
+    if (shareBtn) shareBtn.disabled = !current;
+  }
+
   /* Updates rows in place so keyboard focus is never lost. */
   function syncList() {
+    syncPlayerFav();
     document.querySelectorAll("#list .st").forEach((li) => {
       const s = all().find((x) => x.id === li.dataset.id);
       if (!s) return;
@@ -433,6 +479,10 @@
   const BUFFER_TIMEOUT_MS = 30000;
   const INITIAL_CONNECTION_TIMEOUT_MS = 8000;
   const INITIAL_RETRY_TIMEOUT_MS = 4000;
+  // Edge's native <audio> pipeline can hang in readyState 0 on live MP3 streams without
+  // Content-Length. Fall back to MediaSource (audio/mpeg) when native probing stalls.
+  const NATIVE_MSE_FALLBACK_MS = 2500;
+  const CONTINUOUS_FALLBACK_MS = 2500;
   const RESUME_TIMEOUT_MS = 30000;
   const STABLE_PLAY_MS = 60000;
   const FATAL_HTTP_STATUSES = new Set([403, 404, 410]);
@@ -456,6 +506,11 @@
   let heardAudio = false;    // true after this station session has produced sound
   let internalPause = false;
   let continuousFallbackFailed = false;
+  let mseFallbackFailed = false;
+  let mseAbort = null;
+  let mseObjectUrl = "";
+  let mseFallbackTimer = 0;
+  let activeSourceMode = "native";
   let bufferStartPosition = null;
   let connectAbort = null;
 
@@ -539,7 +594,102 @@
     clearTimeout(timer); timer = 0;
     clearTimeout(retryTimer); retryTimer = 0;
     clearTimeout(stallTimer); stallTimer = 0;
+    clearTimeout(mseFallbackTimer); mseFallbackTimer = 0;
     bufferStartPosition = null;
+  }
+
+  function abortMseAudio() {
+    if (mseAbort) {
+      try { mseAbort.abort(); } catch { /* already aborted */ }
+      mseAbort = null;
+    }
+    if (mseObjectUrl) {
+      try { URL.revokeObjectURL(mseObjectUrl); } catch { /* ignore */ }
+      mseObjectUrl = "";
+    }
+  }
+
+  function canUseMseAudio(url) {
+    return typeof MediaSource !== "undefined"
+      && typeof MediaSource.isTypeSupported === "function"
+      && MediaSource.isTypeSupported("audio/mpeg")
+      && typeof fetch === "function"
+      && typeof URL !== "undefined"
+      && typeof URL.createObjectURL === "function"
+      && isHttpUrl(url);
+  }
+
+  function connectMseAudio(streamUrl, me, onFail, onReady) {
+    abortMseAudio();
+    const ms = new MediaSource();
+    const controller = new AbortController();
+    mseAbort = controller;
+    mseObjectUrl = URL.createObjectURL(ms);
+    let started = false;
+    const active = () => me === attempt && wantsPlayback && state !== "paused";
+    const waitUpdate = (sb) => sb.updating
+      ? new Promise((resolve) => sb.addEventListener("updateend", resolve, { once: true }))
+      : Promise.resolve();
+
+    ms.addEventListener("sourceopen", async () => {
+      if (!active()) return;
+      try {
+        const res = await fetch(streamUrl, {
+          mode: "cors", credentials: "omit", cache: "no-store", signal: controller.signal
+        });
+        if (!active()) { try { res.body && res.body.cancel && res.body.cancel(); } catch {} return; }
+        if (FATAL_HTTP_STATUSES.has(res.status)) {
+          try { res.body && res.body.cancel && res.body.cancel(); } catch {}
+          giveUp(fatalHttpMessage(res.status));
+          return;
+        }
+        if (!res.ok || !res.body || typeof res.body.getReader !== "function") { onFail(); return; }
+        const ct = (res.headers && res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+        const mime = (ct && MediaSource.isTypeSupported(ct)) ? ct : "audio/mpeg";
+        if (ms.readyState !== "open") return;
+        const sb = ms.addSourceBuffer(mime);
+        const reader = res.body.getReader();
+        while (active() && ms.readyState === "open") {
+          const { value, done } = await reader.read();
+          if (done || !active() || ms.readyState !== "open") break;
+          if (!value || !value.byteLength) continue;
+          await waitUpdate(sb);
+          if (!active() || ms.readyState !== "open") break;
+          try {
+            if (sb.buffered.length && audio.currentTime - sb.buffered.start(0) > 25) {
+              sb.remove(0, Math.max(0, audio.currentTime - 15));
+              await waitUpdate(sb);
+            }
+          } catch { /* ignore trim race */ }
+          if (!active() || ms.readyState !== "open") break;
+          try {
+            sb.appendBuffer(value);
+            await waitUpdate(sb);
+          } catch (err) {
+            if (err && err.name === "QuotaExceededError" && sb.buffered.length) {
+              try {
+                await waitUpdate(sb);
+                sb.remove(0, Math.max(sb.buffered.start(0) + 5, audio.currentTime - 5));
+                await waitUpdate(sb);
+                sb.appendBuffer(value);
+                await waitUpdate(sb);
+              } catch { onFail(); return; }
+            } else { onFail(); return; }
+          }
+          if (!started && active()) {
+            started = true;
+            onReady();
+          }
+        }
+        try { reader.cancel && reader.cancel(); } catch {}
+        if (active()) onFail();
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        if (active()) onFail();
+      }
+    }, { once: true });
+
+    audio.src = mseObjectUrl;
   }
 
   // Listening statistics use media playback events, not button presses.
@@ -559,6 +709,7 @@
     "player.offline": "Sin Internet",
     "player.retry": "Reintento {n}/{total} · {seconds} s",
     "player.retryShort": "Reintento {n}/{total}",
+    "player.tryingSource": "Probando otra señal…",
     "player.tapAgain": "Pulsa Play otra vez",
     "player.resuming": "Reanudando…",
     "player.buffering": "Cargando…",
@@ -583,6 +734,14 @@
     const st = $("#nowState");
     st.textContent = labelKey ? t(labelKey, LABEL_FALLBACK[labelKey] || labelKey, vars) : labels[next];
     st.dataset.kind = next;
+    const errActions = $("#nowActions");
+    if (errActions) {
+      const shouldHide = next !== "error" || !current;
+      if (errActions.hidden !== shouldHide) {
+        errActions.hidden = shouldHide;
+        syncPlayerHeight();
+      }
+    }
     $(".player").dataset.playing = String(next === "live" && !audio.paused);
     const busy = ["live", "connecting", "buffering", "retrying"].includes(next);
     $("#playIco").setAttribute("href", busy ? "#i-stop" : "#i-play");
@@ -600,6 +759,7 @@
   function teardown() {
     clearPlaybackTimers();
     abortConnectProbe();
+    abortMseAudio();
     attempt++;
     audio.onerror = null; // disconnect callbacks from the previous media source
     if (hls) {
@@ -615,6 +775,29 @@
     needsGesture = false;
   }
 
+  function updateMediaSession(station, track) {
+    if (!station || !("mediaSession" in navigator) || !window.MediaMetadata) return;
+    try {
+      const artwork = [];
+      if (station.logo && isHttpUrl(station.logo)) artwork.push({ src: station.logo });
+      for (const n of [192, 512]) {
+        artwork.push({
+          src: new URL("assets/icon-" + n + ".png", document.baseURI).href,
+          sizes: n + "x" + n, type: "image/png"
+        });
+      }
+      const hasTrack = !!(track && track.title);
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: hasTrack ? track.title : station.name,
+        artist: hasTrack && track.artist
+          ? track.artist + " · " + station.name
+          : (hasTrack ? station.name : t("player.live", "En directo")),
+        album: hasTrack ? station.name : "OndaLibre",
+        artwork
+      });
+    } catch { /* unsupported metadata should not block playback */ }
+  }
+
   function select(station) {
     current = station;
     save(KEY.last, station.id);
@@ -623,6 +806,7 @@
     const playerArt = $("#nowArt");
     playerArt.replaceChildren(stationArtwork(station, true));
     playerArt.hidden = false;
+    syncPlayerFav();
   }
 
   function giveUp(labelKey) {
@@ -665,12 +849,17 @@
   // Native <audio> should use the browser's default media mode. Requiring
   // crossorigin="anonymous" rejects streams without CORS response headers.
   // hls.js fetches its manifests/segments separately and still requires CORS.
-  function connect(station, anonymous = station.cors === "anonymous", allowContinuous = true, recovering = false) {
+  function connect(station, anonymous = station.cors === "anonymous", allowContinuous = true, recovering = false, useMse = false) {
     if (!recovering) {
       retryCount = 0;
       lastPlayingAt = 0;
       heardAudio = false;
       continuousFallbackFailed = false;
+      mseFallbackFailed = false;
+      const remembered = workingSources[station.id];
+      const isTouch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+      if (remembered === "hls" && !isTouch) allowContinuous = false;
+      if (remembered === "mse") useMse = true;
     }
     wantsPlayback = true;
     state = "connecting"; // do not misinterpret teardown as a user pause
@@ -682,8 +871,9 @@
       scheduleRetry();
       return;
     }
-    setState("connecting", recovering ? "player.retryShort" : null,
-      recovering ? { n: retryCount, total: retryDelays().length } : null);
+    const connectLabel = recovering ? (retryCount > 0 ? "player.retryShort" : "player.tryingSource") : null;
+    setState("connecting", connectLabel,
+      connectLabel === "player.retryShort" ? { n: retryCount, total: retryDelays().length } : null);
 
     // Prefer a continuous MP3/AAC alternative when playback would otherwise
     // go through hls.js, which can be suspended while the page is hidden.
@@ -701,6 +891,11 @@
     // Prefer hls.js whenever MSE is available. Native HLS is only a fallback
     // for browsers that cannot run hls.js, typically iOS Safari.
     const useHlsJs = isHls && hlsJsSupported;
+    const mseStreamUrl = (!useContinuous && typeof station.corsUrl === "string" && isHttpUrl(station.corsUrl))
+      ? station.corsUrl : streamUrl;
+    const canMse = !isHls && !useContinuous && !mseFallbackFailed && canUseMseAudio(mseStreamUrl);
+    const activeMse = useMse && canMse;
+    activeSourceMode = isHls ? "hls" : (useContinuous ? "continuous" : (activeMse ? "mse" : "native"));
 
     const fail = (hlsError) => {
       if (me !== attempt || !wantsPlayback || state === "paused") return;
@@ -715,6 +910,12 @@
         // A broken MP3/AAC alternative must not be retried before every HLS attempt.
         continuousFallbackFailed = true;
         connect(station, anonymous, false, true);
+        return;
+      }
+      if (activeMse) {
+        mseFallbackFailed = true;
+      } else if (!heardAudio && canMse) {
+        connect(station, anonymous, allowContinuous, true, true);
         return;
       }
       // User-added streams may lack CORS; preserve their existing fallback.
@@ -740,17 +941,7 @@
     if (anonymous) audio.crossOrigin = "anonymous"; else audio.removeAttribute("crossorigin");
 
     // Register lock-screen metadata before calling play().
-    if ("mediaSession" in navigator && window.MediaMetadata) {
-      try {
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: station.name, artist: t("player.live", "En directo"), album: "OndaLibre",
-          artwork: [192, 512].map((n) => ({
-            src: new URL("assets/icon-" + n + ".png", document.baseURI).href,
-            sizes: n + "x" + n, type: "image/png"
-          }))
-        });
-      } catch { /* unsupported metadata should not block playback */ }
-    }
+    updateMediaSession(station);
 
     audio.onerror = fail;
     timer = setTimeout(() => {
@@ -776,9 +967,29 @@
       });
       hls.attachMedia(audio);
       hls.loadSource(streamUrl);
+    } else if (activeMse) {
+      connectMseAudio(mseStreamUrl, me, fail, startPlayback);
     } else {
       audio.src = streamUrl;
       startPlayback();
+      if (!heardAudio && useContinuous) {
+        mseFallbackTimer = setTimeout(() => {
+          mseFallbackTimer = 0;
+          if (me !== attempt || !wantsPlayback || state !== "connecting" || document.hidden) return;
+          if (audio.readyState === 0) {
+            continuousFallbackFailed = true;
+            connect(station, anonymous, false, true);
+          }
+        }, CONTINUOUS_FALLBACK_MS);
+      } else if (!heardAudio && canMse) {
+        mseFallbackTimer = setTimeout(() => {
+          mseFallbackTimer = 0;
+          if (me !== attempt || !wantsPlayback || state !== "connecting" || document.hidden) return;
+          if (audio.readyState === 0) {
+            connect(station, anonymous, allowContinuous, true, true);
+          }
+        }, NATIVE_MSE_FALLBACK_MS);
+      }
     }
   }
 
@@ -788,6 +999,7 @@
     lastPlayingAt = 0;
     heardAudio = false;
     continuousFallbackFailed = false;
+    mseFallbackFailed = false;
     teardown();
     setState("idle");
   }
@@ -841,10 +1053,16 @@
     else resume();
   }
 
-  function step(dir) {
+  function step(dir, moveFocus = false) {
     const list = visible().length ? visible() : all();
+    if (!list.length) return;
     const i = current ? list.findIndex((s) => s.id === current.id) : -1;
-    connect(list[(i + dir + list.length) % list.length]);
+    const target = list[(i + dir + list.length) % list.length];
+    connect(target);
+    if (moveFocus) {
+      const btn = document.querySelector("#list .st[data-id=\"" + target.id + "\"] .st-main");
+      if (btn && typeof btn.focus === "function") btn.focus();
+    }
   }
 
   function mediaPosition() {
@@ -885,6 +1103,7 @@
     // long healthy session can reset the retry budget.
     if (!lastPlayingAt || state !== "buffering") lastPlayingAt = Date.now();
     heardAudio = true;
+    rememberSource(current, activeSourceMode);
     rememberRecent(current);
     setState("live");
   });
@@ -945,6 +1164,11 @@
     on("previoustrack", () => step(-1));
     on("nexttrack", () => step(1));
   }
+  document.addEventListener("ondalibre:track", (e) => {
+    const detail = e && e.detail;
+    if (!detail || !current || detail.stationId !== current.id) return;
+    updateMediaSession(current, detail);
+  });
 
   /* ---------- events ---------- */
   $("#list").addEventListener("click", (e) => {
@@ -954,10 +1178,21 @@
     if (!s) return;
 
     if (e.target.closest(".st-fav")) {
+      const rows = [...document.querySelectorAll("#list .st")];
+      const idx = rows.indexOf(li);
       favs.has(s.id) ? favs.delete(s.id) : favs.add(s.id);
       save(KEY.favs, [...favs]);
-      if (onlyFavs) renderList();
-      else e.target.closest(".st-fav").setAttribute("aria-pressed", String(favs.has(s.id)));
+      if (onlyFavs) {
+        renderList();
+        const nextRows = [...document.querySelectorAll("#list .st")];
+        const fallbackFocus = nextRows.length
+          ? nextRows[Math.min(Math.max(idx, 0), nextRows.length - 1)].querySelector(".st-fav")
+          : $("#btnFav");
+        if (fallbackFocus && typeof fallbackFocus.focus === "function") fallbackFocus.focus();
+      } else {
+        e.target.closest(".st-fav").setAttribute("aria-pressed", String(favs.has(s.id)));
+      }
+      syncPlayerFav();
       renderPersonal();
     } else if (e.target.closest(".st-del")) {
       if (current && current.id === s.id) {
@@ -980,9 +1215,9 @@
     if (!button) return;
     const preset = button.dataset.preset;
     if (!QUICK_FILTERS.some((item) => item.id === preset)) return;
-    resetFilters();
-    if (preset === "music" || preset === "news") contentFilter = preset;
-    if (preset === "granada") regionFilter = "granada";
+    contentFilter = (preset === "music" || preset === "news") ? preset : "all";
+    genreFilter = "all";
+    regionFilter = preset === "granada" ? "granada" : "all";
     renderFilterOptions();
     renderList();
   });
@@ -1000,6 +1235,14 @@
     regionFilter = e.target.value;
     renderList();
   });
+  const filterToggle = $("#filterToggle");
+  const filterPanel = $("#filterPanel");
+  if (filterToggle && filterPanel) {
+    filterToggle.addEventListener("click", () => {
+      const expanded = filterPanel.classList.toggle("is-expanded");
+      filterToggle.setAttribute("aria-expanded", String(expanded));
+    });
+  }
   $("#clearFilters").addEventListener("click", () => {
     resetFilters();
     renderList();
@@ -1030,14 +1273,163 @@
       behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   });
   $("#personalClearRecents").addEventListener("click", () => {
+    const previous = [...recents];
     recents = [];
     try { localStorage.removeItem(KEY.recents); } catch { /* private mode / disabled storage */ }
     renderPersonal();
+    if (previous.length) {
+      showToast(t("toast.historyCleared", "Historial borrado."), () => {
+        recents = previous;
+        save(KEY.recents, recents);
+        renderPersonal();
+        showToast(t("toast.historyRestored", "Historial restaurado."));
+      });
+    }
   });
+  if ($("#toastUndo")) {
+    $("#toastUndo").addEventListener("click", () => {
+      const fn = toastUndoAction;
+      toastUndoAction = null;
+      clearTimeout(toastTimer);
+      if ($("#toast")) $("#toast").hidden = true;
+      if (fn) fn();
+    });
+  }
+  if ($("#playerFav")) {
+    $("#playerFav").addEventListener("click", () => {
+      if (!current) return;
+      favs.has(current.id) ? favs.delete(current.id) : favs.add(current.id);
+      save(KEY.favs, [...favs]);
+      syncPlayerFav();
+      renderList();
+      renderPersonal();
+    });
+  }
+  if ($("#playerShare")) {
+    $("#playerShare").addEventListener("click", async () => {
+      if (!current) return;
+      const shareUrl = new URL(location.href);
+      shareUrl.hash = "";
+      shareUrl.searchParams.set("station", current.id);
+      const href = shareUrl.href;
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          await navigator.clipboard.writeText(href);
+          showToast(t("toast.linkCopied", "Enlace copiado."));
+          return;
+        }
+      } catch { /* fallback below */ }
+      if (typeof window.prompt === "function") window.prompt(t("player.share", "Copiar enlace de la emisora"), href);
+    });
+  }
+  let sleepTimeout = 0;
+  const sleepSelect = $("#sleepTimer");
+  if (sleepSelect) {
+    sleepSelect.addEventListener("change", () => {
+      clearTimeout(sleepTimeout);
+      sleepTimeout = 0;
+      const mins = Number(sleepSelect.value) || 0;
+      sleepSelect.dataset.active = String(mins > 0);
+      if (!mins) {
+        showToast(t("toast.sleepOff", "Temporizador desactivado."));
+        return;
+      }
+      showToast(t("toast.sleepSet", "Se apagará en {mins} min.", { mins }));
+      sleepTimeout = setTimeout(() => {
+        sleepTimeout = 0;
+        sleepSelect.value = "0";
+        sleepSelect.dataset.active = "false";
+        stop();
+        showToast(t("toast.sleepDone", "Temporizador finalizado."));
+      }, mins * 60 * 1000);
+    });
+  }
+  if ($("#btnExport")) {
+    $("#btnExport").addEventListener("click", () => {
+      const payload = JSON.stringify({
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        favorites: [...favs],
+        custom
+      }, null, 2);
+      const blob = new Blob([payload], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "ondalibre-backup.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(t("toast.exported", "Copia exportada."));
+    });
+  }
+  if ($("#btnImport") && $("#importFile")) {
+    $("#btnImport").addEventListener("click", () => {
+      $("#importFile").value = "";
+      $("#importFile").click();
+    });
+    $("#importFile").addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        if (!parsed || typeof parsed !== "object") throw new Error("invalid");
+        let addedCustom = 0;
+        const existingIds = new Set(all().map((s) => s.id));
+        const existingUrls = new Set(all().map((s) => s.url));
+        if (Array.isArray(parsed.custom)) {
+          for (const item of parsed.custom) {
+            if (!item || typeof item.name !== "string" || typeof item.url !== "string") continue;
+            const name = item.name.trim().slice(0, 60);
+            const url = item.url.trim();
+            if (!name || !isHttpUrl(url) || existingUrls.has(url)) continue;
+            const id = (typeof item.id === "string" && item.id && !existingIds.has(item.id))
+              ? item.id.slice(0, 40)
+              : "u" + Date.now().toString(36) + addedCustom;
+            const st = {
+              id, name, url,
+              desc: typeof item.desc === "string" ? item.desc.slice(0, 120) : "Añadida por ti",
+              tags: ["Mías"], genre: "Personalizadas",
+              type: /\.m3u8(\?|$)/i.test(url) ? "hls" : "audio"
+            };
+            custom.push(st);
+            existingIds.add(id);
+            existingUrls.add(url);
+            addedCustom++;
+          }
+          if (addedCustom) save(KEY.custom, custom);
+        }
+        let addedFavs = 0;
+        const validIds = new Set(all().map((s) => s.id));
+        if (Array.isArray(parsed.favorites)) {
+          for (const id of parsed.favorites) {
+            if (typeof id === "string" && validIds.has(id) && !favs.has(id)) {
+              favs.add(id);
+              addedFavs++;
+            }
+          }
+          if (addedFavs) save(KEY.favs, [...favs]);
+        }
+        renderFilterOptions();
+        renderChips();
+        renderList();
+        renderPersonal();
+        syncPlayerFav();
+        showToast(t("toast.imported", "Importadas {favs} favoritas y {custom} emisoras.", {
+          favs: addedFavs, custom: addedCustom
+        }));
+      } catch {
+        showToast(t("toast.importError", "No se pudo leer el archivo JSON."));
+      }
+    });
+  }
 
   $("#play").addEventListener("click", toggle);
   $("#prev").addEventListener("click", () => step(-1));
   $("#next").addEventListener("click", () => step(1));
+  if ($("#btnRetry")) $("#btnRetry").addEventListener("click", () => { if (current) connect(current); });
+  if ($("#btnNextErr")) $("#btnNextErr").addEventListener("click", () => step(1));
 
   const vol = $("#vol");
   const volValue = $("#volValue");
@@ -1063,9 +1455,17 @@
     if (e.ctrlKey || e.metaKey || e.altKey || $("#dlg").open) return;
     const t = e.target;
     if (t.closest("input, textarea, select, [contenteditable]")) return;
-    if (e.code === "Space" && !t.closest("button, a")) { e.preventDefault(); toggle(); }
-    else if (e.key === "ArrowRight") step(1);
-    else if (e.key === "ArrowLeft") step(-1);
+    if (e.key === "/") {
+      e.preventDefault();
+      const input = $("#q");
+      if (input && typeof input.focus === "function") { input.focus(); input.select && input.select(); }
+    } else if (e.key === "m" || e.key === "M") {
+      e.preventDefault();
+      audio.muted = !audio.muted;
+      syncVolume();
+    } else if (e.code === "Space" && !t.closest("button, a")) { e.preventDefault(); toggle(); }
+    else if (e.key === "ArrowRight") step(1, true);
+    else if (e.key === "ArrowLeft") step(-1, true);
   });
 
   /* ---------- add station ---------- */
@@ -1099,19 +1499,52 @@
     renderPersonal();
     if (!current) $("#nowName").textContent = t("player.choose", "Elige una emisora");
     setState(state, stateLabelKey || null, stateLabelVars);
-    route();
+    route(false);
   }
   document.addEventListener("ondalibre:lang", refreshLanguage);
 
+  function syncPlayerHeight() {
+    const bar = $(".player");
+    if (!bar || typeof bar.getBoundingClientRect !== "function" || !root.style) return;
+    const h = Math.ceil(bar.getBoundingClientRect().height);
+    if (h > 0) root.style.setProperty("--player-h", h + "px");
+  }
+  if (typeof ResizeObserver === "function" && $(".player")) {
+    try { new ResizeObserver(syncPlayerHeight).observe($(".player")); } catch { /* ignore */ }
+  }
+  window.addEventListener("resize", syncPlayerHeight);
+
   /* ---------- boot ---------- */
   syncTheme();
+  syncPlayerHeight();
   route();
   renderFilterOptions();
   renderChips();
   renderList();
-  const last = all().find((s) => s.id === load(KEY.last, null));
-  if (last) { select(last); syncList(); }
-  else $("#nowName").textContent = t("player.choose", "Elige una emisora");
+  let linkedId = "";
+  try {
+    linkedId = new URLSearchParams(location.search).get("station") || "";
+    if (!linkedId && location.hash && location.hash.startsWith("#station=")) {
+      linkedId = decodeURIComponent(location.hash.slice("#station=".length));
+    }
+  } catch { /* ignore malformed URL */ }
+  const linked = linkedId ? all().find((s) => s.id === linkedId) : null;
+  const initial = linked || all().find((s) => s.id === load(KEY.last, null));
+  if (initial) {
+    select(initial);
+    syncList();
+    if (linked) {
+      const row = document.querySelector("#list .st[data-id=\"" + linked.id + "\"]");
+      if (row && typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "center" });
+    }
+  } else {
+    $("#nowName").textContent = t("player.choose", "Elige una emisora");
+  }
   setState(state);
   renderPersonal();
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
 })();

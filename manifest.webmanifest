@@ -1,7 +1,7 @@
 {
   "name": "OndaLibre",
   "short_name": "OndaLibre",
-  "description": "Radio española en directo con identidad neón. 41 emisoras, favoritas y filtros regionales. Código abierto y sin cuentas obligatorias.",
+  "description": "Radio española en directo con identidad neón: emisoras nacionales y regionales, favoritas y filtros. Código abierto y sin cuentas obligatorias.",
   "lang": "es",
   "start_url": "./",
   "scope": "./",
