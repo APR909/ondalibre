@@ -433,6 +433,9 @@
   const BUFFER_TIMEOUT_MS = 30000;
   const INITIAL_CONNECTION_TIMEOUT_MS = 8000;
   const INITIAL_RETRY_TIMEOUT_MS = 4000;
+  // Edge's native <audio> pipeline can hang in readyState 0 on live MP3 streams without
+  // Content-Length. Fall back to MediaSource (audio/mpeg) when native probing stalls.
+  const NATIVE_MSE_FALLBACK_MS = 2500;
   const RESUME_TIMEOUT_MS = 30000;
   const STABLE_PLAY_MS = 60000;
   const FATAL_HTTP_STATUSES = new Set([403, 404, 410]);
@@ -456,6 +459,10 @@
   let heardAudio = false;    // true after this station session has produced sound
   let internalPause = false;
   let continuousFallbackFailed = false;
+  let mseFallbackFailed = false;
+  let mseAbort = null;
+  let mseObjectUrl = "";
+  let mseFallbackTimer = 0;
   let bufferStartPosition = null;
   let connectAbort = null;
 
@@ -539,7 +546,102 @@
     clearTimeout(timer); timer = 0;
     clearTimeout(retryTimer); retryTimer = 0;
     clearTimeout(stallTimer); stallTimer = 0;
+    clearTimeout(mseFallbackTimer); mseFallbackTimer = 0;
     bufferStartPosition = null;
+  }
+
+  function abortMseAudio() {
+    if (mseAbort) {
+      try { mseAbort.abort(); } catch { /* already aborted */ }
+      mseAbort = null;
+    }
+    if (mseObjectUrl) {
+      try { URL.revokeObjectURL(mseObjectUrl); } catch { /* ignore */ }
+      mseObjectUrl = "";
+    }
+  }
+
+  function canUseMseAudio(url) {
+    return typeof MediaSource !== "undefined"
+      && typeof MediaSource.isTypeSupported === "function"
+      && MediaSource.isTypeSupported("audio/mpeg")
+      && typeof fetch === "function"
+      && typeof URL !== "undefined"
+      && typeof URL.createObjectURL === "function"
+      && isHttpUrl(url);
+  }
+
+  function connectMseAudio(streamUrl, me, onFail, onReady) {
+    abortMseAudio();
+    const ms = new MediaSource();
+    const controller = new AbortController();
+    mseAbort = controller;
+    mseObjectUrl = URL.createObjectURL(ms);
+    let started = false;
+    const active = () => me === attempt && wantsPlayback && state !== "paused";
+    const waitUpdate = (sb) => sb.updating
+      ? new Promise((resolve) => sb.addEventListener("updateend", resolve, { once: true }))
+      : Promise.resolve();
+
+    ms.addEventListener("sourceopen", async () => {
+      if (!active()) return;
+      try {
+        const res = await fetch(streamUrl, {
+          mode: "cors", credentials: "omit", cache: "no-store", signal: controller.signal
+        });
+        if (!active()) { try { res.body && res.body.cancel && res.body.cancel(); } catch {} return; }
+        if (FATAL_HTTP_STATUSES.has(res.status)) {
+          try { res.body && res.body.cancel && res.body.cancel(); } catch {}
+          giveUp(fatalHttpMessage(res.status));
+          return;
+        }
+        if (!res.ok || !res.body || typeof res.body.getReader !== "function") { onFail(); return; }
+        const ct = (res.headers && res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+        const mime = (ct && MediaSource.isTypeSupported(ct)) ? ct : "audio/mpeg";
+        if (ms.readyState !== "open") return;
+        const sb = ms.addSourceBuffer(mime);
+        const reader = res.body.getReader();
+        while (active() && ms.readyState === "open") {
+          const { value, done } = await reader.read();
+          if (done || !active() || ms.readyState !== "open") break;
+          if (!value || !value.byteLength) continue;
+          await waitUpdate(sb);
+          if (!active() || ms.readyState !== "open") break;
+          try {
+            if (sb.buffered.length && audio.currentTime - sb.buffered.start(0) > 25) {
+              sb.remove(0, Math.max(0, audio.currentTime - 15));
+              await waitUpdate(sb);
+            }
+          } catch { /* ignore trim race */ }
+          if (!active() || ms.readyState !== "open") break;
+          try {
+            sb.appendBuffer(value);
+            await waitUpdate(sb);
+          } catch (err) {
+            if (err && err.name === "QuotaExceededError" && sb.buffered.length) {
+              try {
+                await waitUpdate(sb);
+                sb.remove(0, Math.max(sb.buffered.start(0) + 5, audio.currentTime - 5));
+                await waitUpdate(sb);
+                sb.appendBuffer(value);
+                await waitUpdate(sb);
+              } catch { onFail(); return; }
+            } else { onFail(); return; }
+          }
+          if (!started && active()) {
+            started = true;
+            onReady();
+          }
+        }
+        try { reader.cancel && reader.cancel(); } catch {}
+        if (active()) onFail();
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        if (active()) onFail();
+      }
+    }, { once: true });
+
+    audio.src = mseObjectUrl;
   }
 
   // Listening statistics use media playback events, not button presses.
@@ -600,6 +702,7 @@
   function teardown() {
     clearPlaybackTimers();
     abortConnectProbe();
+    abortMseAudio();
     attempt++;
     audio.onerror = null; // disconnect callbacks from the previous media source
     if (hls) {
@@ -665,12 +768,13 @@
   // Native <audio> should use the browser's default media mode. Requiring
   // crossorigin="anonymous" rejects streams without CORS response headers.
   // hls.js fetches its manifests/segments separately and still requires CORS.
-  function connect(station, anonymous = station.cors === "anonymous", allowContinuous = true, recovering = false) {
+  function connect(station, anonymous = station.cors === "anonymous", allowContinuous = true, recovering = false, useMse = false) {
     if (!recovering) {
       retryCount = 0;
       lastPlayingAt = 0;
       heardAudio = false;
       continuousFallbackFailed = false;
+      mseFallbackFailed = false;
     }
     wantsPlayback = true;
     state = "connecting"; // do not misinterpret teardown as a user pause
@@ -701,6 +805,10 @@
     // Prefer hls.js whenever MSE is available. Native HLS is only a fallback
     // for browsers that cannot run hls.js, typically iOS Safari.
     const useHlsJs = isHls && hlsJsSupported;
+    const mseStreamUrl = (!useContinuous && typeof station.corsUrl === "string" && isHttpUrl(station.corsUrl))
+      ? station.corsUrl : streamUrl;
+    const canMse = !isHls && !mseFallbackFailed && canUseMseAudio(mseStreamUrl);
+    const activeMse = useMse && canMse;
 
     const fail = (hlsError) => {
       if (me !== attempt || !wantsPlayback || state === "paused") return;
@@ -715,6 +823,12 @@
         // A broken MP3/AAC alternative must not be retried before every HLS attempt.
         continuousFallbackFailed = true;
         connect(station, anonymous, false, true);
+        return;
+      }
+      if (activeMse) {
+        mseFallbackFailed = true;
+      } else if (!heardAudio && canMse) {
+        connect(station, anonymous, allowContinuous, true, true);
         return;
       }
       // User-added streams may lack CORS; preserve their existing fallback.
@@ -776,9 +890,20 @@
       });
       hls.attachMedia(audio);
       hls.loadSource(streamUrl);
+    } else if (activeMse) {
+      connectMseAudio(mseStreamUrl, me, fail, startPlayback);
     } else {
       audio.src = streamUrl;
       startPlayback();
+      if (!heardAudio && canMse) {
+        mseFallbackTimer = setTimeout(() => {
+          mseFallbackTimer = 0;
+          if (me !== attempt || !wantsPlayback || state !== "connecting" || document.hidden) return;
+          if (audio.readyState === 0) {
+            connect(station, anonymous, allowContinuous, true, true);
+          }
+        }, NATIVE_MSE_FALLBACK_MS);
+      }
     }
   }
 
@@ -788,6 +913,7 @@
     lastPlayingAt = 0;
     heardAudio = false;
     continuousFallbackFailed = false;
+    mseFallbackFailed = false;
     teardown();
     setState("idle");
   }

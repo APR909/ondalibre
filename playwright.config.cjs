@@ -24,7 +24,11 @@ module.exports = defineConfig({
       use: { viewport: { width: 1280, height: 900 } } },
     { name: "android-viewport-chromium",
       use: { viewport: { width: 390, height: 844 },
-        isMobile: true, hasTouch: true, deviceScaleFactor: 2 } }
+        isMobile: true, hasTouch: true, deviceScaleFactor: 2 } },
+    ...(process.env.PLAYWRIGHT_EDGE ? [{
+      name: "desktop-edge",
+      use: { channel: "msedge", viewport: { width: 1280, height: 900 } }
+    }] : [])
   ],
   webServer: {
     command: "node tests/serve.cjs",
