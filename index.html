@@ -93,7 +93,13 @@
   <!-- ============ Stations ============ -->
   <main id="home">
     <h1 class="sr" data-i18n="home.sr">Emisoras en directo</h1>
-    <section id="personalHome" class="personal-home" aria-labelledby="personalTitle">
+    <div class="tools">
+      <input id="q" class="input" type="search" placeholder="Buscar…" data-i18n-placeholder="search.placeholder" data-i18n-aria="search.aria" aria-label="Buscar emisora" autocomplete="off">
+      <button type="button" class="btn" id="btnFav" aria-pressed="false" data-i18n="btn.favorites">Favoritas</button>
+      <button type="button" class="btn" id="btnAdd" data-i18n="btn.add">Añadir</button>
+    </div>
+    <section id="personalHome" class="personal-home" data-empty="true" aria-labelledby="personalTitle">
+      <p id="personalEmptyHint" class="personal-empty-compact" data-i18n="personal.emptyCompact">Para ti: marca favoritas o reproduce una radio para ver tus accesos rápidos aquí.</p>
       <div class="personal-intro">
         <div>
           <p class="personal-eyebrow" data-i18n="personal.eyebrow">TU RADIO, A TU MANERA</p>
@@ -122,17 +128,13 @@
         </section>
       </div>
     </section>
-    <div class="tools">
-      <input id="q" class="input" type="search" placeholder="Buscar…" data-i18n-placeholder="search.placeholder" data-i18n-aria="search.aria" aria-label="Buscar emisora" autocomplete="off">
-      <button type="button" class="btn" id="btnFav" aria-pressed="false" data-i18n="btn.favorites">Favoritas</button>
-      <button type="button" class="btn" id="btnAdd" data-i18n="btn.add">Añadir</button>
-    </div>
-    <section class="filter-panel" aria-labelledby="filterTitle">
+    <section id="filterPanel" class="filter-panel" aria-labelledby="filterTitle">
       <div class="filter-heading">
         <h2 id="filterTitle" data-i18n="filter.title">Explorar emisoras</h2>
+        <button type="button" id="filterToggle" class="filter-toggle" aria-expanded="false" aria-controls="filterGrid" data-i18n="filter.toggle">Filtros</button>
         <p data-i18n="filter.help">Combina los filtros para encontrar lo que buscas.</p>
       </div>
-      <div class="filter-grid">
+      <div id="filterGrid" class="filter-grid">
         <div class="filter-field">
           <label for="filterType" data-i18n="filter.content">Contenido</label>
           <select id="filterType" class="filter-select">

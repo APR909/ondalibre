@@ -392,6 +392,8 @@
       t("personal.recentsEmptyJs", "Las radios que escuches aparecerán aquí.")));
     $("#personalShowFavorites").hidden = favorites.length === 0;
     $("#personalClearRecents").hidden = recents.length === 0;
+    const personalHome = $("#personalHome");
+    if (personalHome && personalHome.dataset) personalHome.dataset.empty = String(favorites.length === 0 && recentStations.length === 0);
     syncPersonal();
   }
 
@@ -1161,6 +1163,14 @@
     regionFilter = e.target.value;
     renderList();
   });
+  const filterToggle = $("#filterToggle");
+  const filterPanel = $("#filterPanel");
+  if (filterToggle && filterPanel) {
+    filterToggle.addEventListener("click", () => {
+      const expanded = filterPanel.classList.toggle("is-expanded");
+      filterToggle.setAttribute("aria-expanded", String(expanded));
+    });
+  }
   $("#clearFilters").addEventListener("click", () => {
     resetFilters();
     renderList();

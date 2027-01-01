@@ -707,3 +707,25 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20
 @media (prefers-reduced-motion: reduce) {
   .filter-shortcuts button { transition: none; }
 }
+
+/* ---------- compact empty personal home & collapsible mobile filters ---------- */
+.personal-empty-compact { display: none; margin: 0; font-size: .84rem; color: var(--muted); }
+.personal-home[data-empty="true"] { padding: 11px 16px; margin-bottom: 12px; }
+.personal-home[data-empty="true"] .personal-intro,
+.personal-home[data-empty="true"] .personal-grid { display: none; }
+.personal-home[data-empty="true"] .personal-empty-compact { display: block; }
+.filter-toggle {
+  display: none; align-items: center; justify-content: center;
+  min-height: 36px; padding: 0 12px; border: var(--bw) solid var(--line);
+  border-radius: 999px; background: var(--surface-2); color: var(--text);
+  font-size: .82rem; font-weight: 600;
+}
+.filter-toggle[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+@media (max-width: 600px) {
+  .personal-home[data-empty="true"] { padding: 10px 13px; }
+  .filter-panel { padding: 12px 14px; }
+  .filter-toggle { display: inline-flex; }
+  .filter-panel:not(.is-expanded) .filter-grid,
+  .filter-panel:not(.is-expanded) .filter-heading p { display: none; }
+  .filter-panel:not(.is-expanded) .filter-heading { margin-bottom: 10px; }
+}
