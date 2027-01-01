@@ -1025,10 +1025,16 @@
     else resume();
   }
 
-  function step(dir) {
+  function step(dir, moveFocus = false) {
     const list = visible().length ? visible() : all();
+    if (!list.length) return;
     const i = current ? list.findIndex((s) => s.id === current.id) : -1;
-    connect(list[(i + dir + list.length) % list.length]);
+    const target = list[(i + dir + list.length) % list.length];
+    connect(target);
+    if (moveFocus) {
+      const btn = document.querySelector("#list .st[data-id=\"" + target.id + "\"] .st-main");
+      if (btn && typeof btn.focus === "function") btn.focus();
+    }
   }
 
   function mediaPosition() {
@@ -1144,10 +1150,20 @@
     if (!s) return;
 
     if (e.target.closest(".st-fav")) {
+      const rows = [...document.querySelectorAll("#list .st")];
+      const idx = rows.indexOf(li);
       favs.has(s.id) ? favs.delete(s.id) : favs.add(s.id);
       save(KEY.favs, [...favs]);
-      if (onlyFavs) renderList();
-      else e.target.closest(".st-fav").setAttribute("aria-pressed", String(favs.has(s.id)));
+      if (onlyFavs) {
+        renderList();
+        const nextRows = [...document.querySelectorAll("#list .st")];
+        const fallbackFocus = nextRows.length
+          ? nextRows[Math.min(Math.max(idx, 0), nextRows.length - 1)].querySelector(".st-fav")
+          : $("#btnFav");
+        if (fallbackFocus && typeof fallbackFocus.focus === "function") fallbackFocus.focus();
+      } else {
+        e.target.closest(".st-fav").setAttribute("aria-pressed", String(favs.has(s.id)));
+      }
       renderPersonal();
     } else if (e.target.closest(".st-del")) {
       if (current && current.id === s.id) {
@@ -1268,8 +1284,8 @@
       const input = $("#q");
       if (input && typeof input.focus === "function") { input.focus(); input.select && input.select(); }
     } else if (e.code === "Space" && !t.closest("button, a")) { e.preventDefault(); toggle(); }
-    else if (e.key === "ArrowRight") step(1);
-    else if (e.key === "ArrowLeft") step(-1);
+    else if (e.key === "ArrowRight") step(1, true);
+    else if (e.key === "ArrowLeft") step(-1, true);
   });
 
   /* ---------- add station ---------- */
