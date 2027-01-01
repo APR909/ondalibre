@@ -34,7 +34,7 @@
   } catch { /* Audio Session API is experimental and optional */ }
 
   /* ---------- storage (fails soft when unavailable) ---------- */
-  const KEY = { favs: "ondalibre.favs", custom: "ondalibre.custom", vol: "ondalibre.vol", last: "ondalibre.last", theme: "ondalibre.theme", recents: "ondalibre.recents.v1" };
+  const KEY = { favs: "ondalibre.favs", custom: "ondalibre.custom", vol: "ondalibre.vol", last: "ondalibre.last", theme: "ondalibre.theme", recents: "ondalibre.recents.v1", source: "ondalibre.source.v1" };
   const load = (k, fallback) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? fallback; } catch { return fallback; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } };
 
@@ -57,6 +57,22 @@
   let recents = Array.isArray(savedRecents)
     ? [...new Set(savedRecents.filter((id) => typeof id === "string" && id.length <= 100))].slice(0, 8)
     : [];
+  const VALID_SOURCES = new Set(["hls", "continuous", "native", "mse"]);
+  const rawSources = load(KEY.source, null);
+  const workingSources = Object.create(null);
+  if (rawSources && typeof rawSources === "object" && !Array.isArray(rawSources)) {
+    for (const [id, mode] of Object.entries(rawSources).slice(0, 100)) {
+      if (typeof id === "string" && id.length <= 100 && VALID_SOURCES.has(mode)) workingSources[id] = mode;
+    }
+  }
+  function rememberSource(station, mode) {
+    if (!station || !VALID_SOURCES.has(mode)) return;
+    if (workingSources[station.id] === mode) return;
+    workingSources[station.id] = mode;
+    const keys = Object.keys(workingSources);
+    if (keys.length > 100) delete workingSources[keys[0]];
+    save(KEY.source, { ...workingSources });
+  }
   let contentFilter = "all";
   let genreFilter = "all";
   let regionFilter = "all";
@@ -436,6 +452,7 @@
   // Edge's native <audio> pipeline can hang in readyState 0 on live MP3 streams without
   // Content-Length. Fall back to MediaSource (audio/mpeg) when native probing stalls.
   const NATIVE_MSE_FALLBACK_MS = 2500;
+  const CONTINUOUS_FALLBACK_MS = 2500;
   const RESUME_TIMEOUT_MS = 30000;
   const STABLE_PLAY_MS = 60000;
   const FATAL_HTTP_STATUSES = new Set([403, 404, 410]);
@@ -463,6 +480,7 @@
   let mseAbort = null;
   let mseObjectUrl = "";
   let mseFallbackTimer = 0;
+  let activeSourceMode = "native";
   let bufferStartPosition = null;
   let connectAbort = null;
 
@@ -661,6 +679,7 @@
     "player.offline": "Sin Internet",
     "player.retry": "Reintento {n}/{total} · {seconds} s",
     "player.retryShort": "Reintento {n}/{total}",
+    "player.tryingSource": "Probando otra señal…",
     "player.tapAgain": "Pulsa Play otra vez",
     "player.resuming": "Reanudando…",
     "player.buffering": "Cargando…",
@@ -775,6 +794,10 @@
       heardAudio = false;
       continuousFallbackFailed = false;
       mseFallbackFailed = false;
+      const remembered = workingSources[station.id];
+      const isTouch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+      if (remembered === "hls" && !isTouch) allowContinuous = false;
+      if (remembered === "mse") useMse = true;
     }
     wantsPlayback = true;
     state = "connecting"; // do not misinterpret teardown as a user pause
@@ -786,8 +809,9 @@
       scheduleRetry();
       return;
     }
-    setState("connecting", recovering ? "player.retryShort" : null,
-      recovering ? { n: retryCount, total: retryDelays().length } : null);
+    const connectLabel = recovering ? (retryCount > 0 ? "player.retryShort" : "player.tryingSource") : null;
+    setState("connecting", connectLabel,
+      connectLabel === "player.retryShort" ? { n: retryCount, total: retryDelays().length } : null);
 
     // Prefer a continuous MP3/AAC alternative when playback would otherwise
     // go through hls.js, which can be suspended while the page is hidden.
@@ -807,8 +831,9 @@
     const useHlsJs = isHls && hlsJsSupported;
     const mseStreamUrl = (!useContinuous && typeof station.corsUrl === "string" && isHttpUrl(station.corsUrl))
       ? station.corsUrl : streamUrl;
-    const canMse = !isHls && !mseFallbackFailed && canUseMseAudio(mseStreamUrl);
+    const canMse = !isHls && !useContinuous && !mseFallbackFailed && canUseMseAudio(mseStreamUrl);
     const activeMse = useMse && canMse;
+    activeSourceMode = isHls ? "hls" : (useContinuous ? "continuous" : (activeMse ? "mse" : "native"));
 
     const fail = (hlsError) => {
       if (me !== attempt || !wantsPlayback || state === "paused") return;
@@ -895,7 +920,16 @@
     } else {
       audio.src = streamUrl;
       startPlayback();
-      if (!heardAudio && canMse) {
+      if (!heardAudio && useContinuous) {
+        mseFallbackTimer = setTimeout(() => {
+          mseFallbackTimer = 0;
+          if (me !== attempt || !wantsPlayback || state !== "connecting" || document.hidden) return;
+          if (audio.readyState === 0) {
+            continuousFallbackFailed = true;
+            connect(station, anonymous, false, true);
+          }
+        }, CONTINUOUS_FALLBACK_MS);
+      } else if (!heardAudio && canMse) {
         mseFallbackTimer = setTimeout(() => {
           mseFallbackTimer = 0;
           if (me !== attempt || !wantsPlayback || state !== "connecting" || document.hidden) return;
@@ -1011,6 +1045,7 @@
     // long healthy session can reset the retry budget.
     if (!lastPlayingAt || state !== "buffering") lastPlayingAt = Date.now();
     heardAudio = true;
+    rememberSource(current, activeSourceMode);
     rememberRecent(current);
     setState("live");
   });
