@@ -748,6 +748,29 @@
     needsGesture = false;
   }
 
+  function updateMediaSession(station, track) {
+    if (!station || !("mediaSession" in navigator) || !window.MediaMetadata) return;
+    try {
+      const artwork = [];
+      if (station.logo && isHttpUrl(station.logo)) artwork.push({ src: station.logo });
+      for (const n of [192, 512]) {
+        artwork.push({
+          src: new URL("assets/icon-" + n + ".png", document.baseURI).href,
+          sizes: n + "x" + n, type: "image/png"
+        });
+      }
+      const hasTrack = !!(track && track.title);
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: hasTrack ? track.title : station.name,
+        artist: hasTrack && track.artist
+          ? track.artist + " · " + station.name
+          : (hasTrack ? station.name : t("player.live", "En directo")),
+        album: hasTrack ? station.name : "OndaLibre",
+        artwork
+      });
+    } catch { /* unsupported metadata should not block playback */ }
+  }
+
   function select(station) {
     current = station;
     save(KEY.last, station.id);
@@ -890,17 +913,7 @@
     if (anonymous) audio.crossOrigin = "anonymous"; else audio.removeAttribute("crossorigin");
 
     // Register lock-screen metadata before calling play().
-    if ("mediaSession" in navigator && window.MediaMetadata) {
-      try {
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: station.name, artist: t("player.live", "En directo"), album: "OndaLibre",
-          artwork: [192, 512].map((n) => ({
-            src: new URL("assets/icon-" + n + ".png", document.baseURI).href,
-            sizes: n + "x" + n, type: "image/png"
-          }))
-        });
-      } catch { /* unsupported metadata should not block playback */ }
-    }
+    updateMediaSession(station);
 
     audio.onerror = fail;
     timer = setTimeout(() => {
@@ -1117,6 +1130,11 @@
     on("previoustrack", () => step(-1));
     on("nexttrack", () => step(1));
   }
+  document.addEventListener("ondalibre:track", (e) => {
+    const detail = e && e.detail;
+    if (!detail || !current || detail.stationId !== current.id) return;
+    updateMediaSession(current, detail);
+  });
 
   /* ---------- events ---------- */
   $("#list").addEventListener("click", (e) => {
