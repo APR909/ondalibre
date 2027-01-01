@@ -707,6 +707,14 @@
     const st = $("#nowState");
     st.textContent = labelKey ? t(labelKey, LABEL_FALLBACK[labelKey] || labelKey, vars) : labels[next];
     st.dataset.kind = next;
+    const errActions = $("#nowActions");
+    if (errActions) {
+      const shouldHide = next !== "error" || !current;
+      if (errActions.hidden !== shouldHide) {
+        errActions.hidden = shouldHide;
+        syncPlayerHeight();
+      }
+    }
     $(".player").dataset.playing = String(next === "live" && !audio.paused);
     const busy = ["live", "connecting", "buffering", "retrying"].includes(next);
     $("#playIco").setAttribute("href", busy ? "#i-stop" : "#i-play");
@@ -1210,6 +1218,8 @@
   $("#play").addEventListener("click", toggle);
   $("#prev").addEventListener("click", () => step(-1));
   $("#next").addEventListener("click", () => step(1));
+  if ($("#btnRetry")) $("#btnRetry").addEventListener("click", () => { if (current) connect(current); });
+  if ($("#btnNextErr")) $("#btnNextErr").addEventListener("click", () => step(1));
 
   const vol = $("#vol");
   const volValue = $("#volValue");

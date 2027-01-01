@@ -378,6 +378,10 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20
   .player[data-playing="true"] .eq-bars span:nth-child(4) { transform: scaleY(.8); }
 }
 
+.now-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.now-actions[hidden] { display: none; }
+.now-act { padding: 3px 10px; min-height: 28px; font-size: .75rem; border-radius: 999px; }
+
 /* ---------- optional Google account ---------- */
 .auth { position: relative; align-self: center; font-size: .875rem; }
 .auth summary {
