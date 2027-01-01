@@ -424,8 +424,32 @@
     renderPersonal();
   }
 
+  let toastTimer = 0;
+  let toastUndoAction = null;
+  function showToast(message, onUndo = null) {
+    const box = $("#toast"), msg = $("#toastMsg"), undoBtn = $("#toastUndo");
+    if (!box || !msg) return;
+    clearTimeout(toastTimer);
+    msg.textContent = message;
+    toastUndoAction = typeof onUndo === "function" ? onUndo : null;
+    if (undoBtn) undoBtn.hidden = !toastUndoAction;
+    box.hidden = false;
+    toastTimer = setTimeout(() => {
+      box.hidden = true;
+      toastUndoAction = null;
+    }, toastUndoAction ? 6000 : 3500);
+  }
+
+  function syncPlayerFav() {
+    const btn = $("#playerFav");
+    if (!btn) return;
+    btn.disabled = !current;
+    btn.setAttribute("aria-pressed", String(!!(current && favs.has(current.id))));
+  }
+
   /* Updates rows in place so keyboard focus is never lost. */
   function syncList() {
+    syncPlayerFav();
     document.querySelectorAll("#list .st").forEach((li) => {
       const s = all().find((x) => x.id === li.dataset.id);
       if (!s) return;
@@ -779,6 +803,7 @@
     const playerArt = $("#nowArt");
     playerArt.replaceChildren(stationArtwork(station, true));
     playerArt.hidden = false;
+    syncPlayerFav();
   }
 
   function giveUp(labelKey) {
@@ -1164,6 +1189,7 @@
       } else {
         e.target.closest(".st-fav").setAttribute("aria-pressed", String(favs.has(s.id)));
       }
+      syncPlayerFav();
       renderPersonal();
     } else if (e.target.closest(".st-del")) {
       if (current && current.id === s.id) {
@@ -1244,10 +1270,118 @@
       behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   });
   $("#personalClearRecents").addEventListener("click", () => {
+    const previous = [...recents];
     recents = [];
     try { localStorage.removeItem(KEY.recents); } catch { /* private mode / disabled storage */ }
     renderPersonal();
+    if (previous.length) {
+      showToast(t("toast.historyCleared", "Historial borrado."), () => {
+        recents = previous;
+        save(KEY.recents, recents);
+        renderPersonal();
+        showToast(t("toast.historyRestored", "Historial restaurado."));
+      });
+    }
   });
+  if ($("#toastUndo")) {
+    $("#toastUndo").addEventListener("click", () => {
+      const fn = toastUndoAction;
+      toastUndoAction = null;
+      clearTimeout(toastTimer);
+      if ($("#toast")) $("#toast").hidden = true;
+      if (fn) fn();
+    });
+  }
+  if ($("#playerFav")) {
+    $("#playerFav").addEventListener("click", () => {
+      if (!current) return;
+      favs.has(current.id) ? favs.delete(current.id) : favs.add(current.id);
+      save(KEY.favs, [...favs]);
+      syncPlayerFav();
+      renderList();
+      renderPersonal();
+    });
+  }
+  if ($("#btnExport")) {
+    $("#btnExport").addEventListener("click", () => {
+      const payload = JSON.stringify({
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        favorites: [...favs],
+        custom
+      }, null, 2);
+      const blob = new Blob([payload], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "ondalibre-backup.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(t("toast.exported", "Copia exportada."));
+    });
+  }
+  if ($("#btnImport") && $("#importFile")) {
+    $("#btnImport").addEventListener("click", () => {
+      $("#importFile").value = "";
+      $("#importFile").click();
+    });
+    $("#importFile").addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        if (!parsed || typeof parsed !== "object") throw new Error("invalid");
+        let addedCustom = 0;
+        const existingIds = new Set(all().map((s) => s.id));
+        const existingUrls = new Set(all().map((s) => s.url));
+        if (Array.isArray(parsed.custom)) {
+          for (const item of parsed.custom) {
+            if (!item || typeof item.name !== "string" || typeof item.url !== "string") continue;
+            const name = item.name.trim().slice(0, 60);
+            const url = item.url.trim();
+            if (!name || !isHttpUrl(url) || existingUrls.has(url)) continue;
+            const id = (typeof item.id === "string" && item.id && !existingIds.has(item.id))
+              ? item.id.slice(0, 40)
+              : "u" + Date.now().toString(36) + addedCustom;
+            const st = {
+              id, name, url,
+              desc: typeof item.desc === "string" ? item.desc.slice(0, 120) : "Añadida por ti",
+              tags: ["Mías"], genre: "Personalizadas",
+              type: /\.m3u8(\?|$)/i.test(url) ? "hls" : "audio"
+            };
+            custom.push(st);
+            existingIds.add(id);
+            existingUrls.add(url);
+            addedCustom++;
+          }
+          if (addedCustom) save(KEY.custom, custom);
+        }
+        let addedFavs = 0;
+        const validIds = new Set(all().map((s) => s.id));
+        if (Array.isArray(parsed.favorites)) {
+          for (const id of parsed.favorites) {
+            if (typeof id === "string" && validIds.has(id) && !favs.has(id)) {
+              favs.add(id);
+              addedFavs++;
+            }
+          }
+          if (addedFavs) save(KEY.favs, [...favs]);
+        }
+        renderFilterOptions();
+        renderChips();
+        renderList();
+        renderPersonal();
+        syncPlayerFav();
+        showToast(t("toast.imported", "Importadas {favs} favoritas y {custom} emisoras.", {
+          favs: addedFavs, custom: addedCustom
+        }));
+      } catch {
+        showToast(t("toast.importError", "No se pudo leer el archivo JSON."));
+      }
+    });
+  }
 
   $("#play").addEventListener("click", toggle);
   $("#prev").addEventListener("click", () => step(-1));

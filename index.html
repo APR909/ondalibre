@@ -141,6 +141,11 @@
           </div>
         </section>
       </div>
+      <div class="personal-backup">
+        <button type="button" id="btnExport" class="personal-link" data-i18n="personal.export">Exportar JSON</button>
+        <button type="button" id="btnImport" class="personal-link" data-i18n="personal.import">Importar JSON</button>
+        <input id="importFile" type="file" accept="application/json,.json" hidden>
+      </div>
     </section>
     <section id="filterPanel" class="filter-panel" aria-labelledby="filterTitle">
       <div class="filter-heading">
@@ -316,6 +321,7 @@
     <button type="button" class="ico" id="prev" data-i18n-aria="player.prev" aria-label="Emisora anterior"><svg><use href="#i-prev"/></svg></button>
     <button type="button" class="playbtn" id="play" data-i18n-aria="player.play" aria-label="Reproducir" disabled><svg><use id="playIco" href="#i-play"/></svg></button>
     <button type="button" class="ico" id="next" data-i18n-aria="player.next" aria-label="Emisora siguiente"><svg><use href="#i-next"/></svg></button>
+    <button type="button" class="ico player-fav" id="playerFav" aria-pressed="false" data-i18n-aria="player.favorite" aria-label="Añadir o quitar de favoritas" disabled><svg><use href="#i-star"/></svg></button>
     <div class="eq-bars" id="eqBars" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
     <div class="now-art" id="nowArt" hidden aria-hidden="true"></div>
     <div class="now">
@@ -352,6 +358,11 @@
     </div>
   </form>
 </dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden>
+  <span id="toastMsg"></span>
+  <button type="button" id="toastUndo" class="btn toast-btn" hidden data-i18n="toast.undo">Deshacer</button>
+</div>
 
 <audio id="audio" preload="none"></audio>
 <script src="lib/hls.light.min.js"></script>

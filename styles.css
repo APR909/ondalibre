@@ -378,6 +378,22 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20
   .player[data-playing="true"] .eq-bars span:nth-child(4) { transform: scaleY(.8); }
 }
 
+.player-fav svg { fill: none; }
+.player-fav[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.player-fav[aria-pressed="true"] svg { fill: currentColor; }
+.personal-backup { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 10px; }
+.personal-home[data-empty="true"] .personal-backup { margin-top: 6px; justify-content: flex-start; }
+.toast {
+  position: fixed; left: 50%; bottom: calc(var(--player-h) + 14px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%); z-index: 40;
+  display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 28px);
+  padding: 10px 14px; border-radius: 10px;
+  background: var(--surface); color: var(--text);
+  border: var(--bw) solid var(--line); box-shadow: 0 10px 30px rgb(0 0 0 / .35);
+  font-size: .875rem;
+}
+.toast[hidden] { display: none; }
+.toast-btn { padding: 4px 10px; min-height: 30px; font-size: .8125rem; }
 .now-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
 .now-actions[hidden] { display: none; }
 .now-act { padding: 3px 10px; min-height: 28px; font-size: .75rem; border-radius: 999px; }
