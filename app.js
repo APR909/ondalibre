@@ -1274,8 +1274,20 @@
   }
   document.addEventListener("ondalibre:lang", refreshLanguage);
 
+  function syncPlayerHeight() {
+    const bar = $(".player");
+    if (!bar || typeof bar.getBoundingClientRect !== "function" || !root.style) return;
+    const h = Math.ceil(bar.getBoundingClientRect().height);
+    if (h > 0) root.style.setProperty("--player-h", h + "px");
+  }
+  if (typeof ResizeObserver === "function" && $(".player")) {
+    try { new ResizeObserver(syncPlayerHeight).observe($(".player")); } catch { /* ignore */ }
+  }
+  window.addEventListener("resize", syncPlayerHeight);
+
   /* ---------- boot ---------- */
   syncTheme();
+  syncPlayerHeight();
   route();
   renderFilterOptions();
   renderChips();
