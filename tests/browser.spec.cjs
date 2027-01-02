@@ -39,12 +39,48 @@ test.afterEach(async ({ page }) => {
   expect(page.__uncaught || [], "Uncaught browser JavaScript exceptions").toEqual([]);
 });
 
+const COMPACT_HINT_ES = "Para ti: marca favoritas o reproduce una radio para ver tus accesos rápidos aquí.";
+const COMPACT_HINT_EN = "For you: favourite or play a station to keep quick shortcuts here.";
+
+async function revealFilterDropdowns(page) {
+  const toggle = page.locator("#filterToggle");
+  if (await toggle.isVisible()) {
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator("#filterGrid")).toBeHidden();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  }
+  await expect(page.locator("#filterGrid")).toBeVisible();
+}
+
+async function addRockFmFavorite(page) {
+  await page.locator("#q").fill("Rock FM");
+  await expect(page.locator("#list li.st")).toHaveCount(1);
+  await page.locator("#list .st-fav").click();
+  await page.locator("#q").fill("");
+  await expect(page.locator("#list li.st")).toHaveCount(60);
+}
+
 test("homepage, radio directory, and accessibility essentials render", async ({ page }) => {
   await expect(page.locator("#list li.st")).toHaveCount(60);
+  await expect(page.locator("#personalHome")).toHaveAttribute("data-empty", "true");
+  await expect(page.locator("#personalEmptyHint")).toBeVisible();
+  await expect(page.locator("#personalEmptyHint")).toHaveText(COMPACT_HINT_ES);
+  await expect(page.locator("#personalTitle")).toBeHidden();
+  await expect(page.locator("#personalFavTitle")).toBeHidden();
+  await expect(page.locator("#personalRecentTitle")).toBeHidden();
+  await page.locator('[data-lang-btn="en"]').click();
+  await expect(page.locator("#personalEmptyHint")).toHaveText(COMPACT_HINT_EN);
+  await expect(page.locator("#personalTitle")).toBeHidden();
+  await page.locator('[data-lang-btn="es"]').click();
+  await expect(page.locator("#personalEmptyHint")).toHaveText(COMPACT_HINT_ES);
+  await addRockFmFavorite(page);
+  await expect(page.locator("#personalHome")).toHaveAttribute("data-empty", "false");
+  await expect(page.locator("#personalEmptyHint")).toBeHidden();
   await expect(page.getByRole("heading", { name: "Para ti" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Favoritas", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Escuchadas recientemente" })).toBeVisible();
-  await expect(page.locator("#personalFavorites .personal-empty")).toBeVisible();
+  await expect(page.locator('#personalFavorites [data-quick-play="rockfm"]')).toBeVisible();
   await expect(page.locator("#personalRecents .personal-empty")).toBeVisible();
   // Mobile browsers use hardware volume buttons, so the slider is hidden there.
   // It remains in the DOM for persisted settings and desktop rendering.
@@ -126,6 +162,15 @@ test("About, settings and 390px layout remain navigable", async ({ page }) => {
 
 
 test("grouped content, genre and region selectors are labeled and show station counts", async ({ page }) => {
+  if (await page.locator("#filterToggle").isVisible()) {
+    await expect(page.locator("#filterToggle")).toHaveText("Filtros");
+    await expect(page.getByLabel("Contenido", { exact: true })).toBeHidden();
+    await expect(page.getByLabel("Género", { exact: true })).toBeHidden();
+    await expect(page.getByLabel("Zona", { exact: true })).toBeHidden();
+  } else {
+    await expect(page.locator("#filterToggle")).toBeHidden();
+  }
+  await revealFilterDropdowns(page);
   await expect(page.getByLabel("Contenido", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Género", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Zona", { exact: true })).toBeVisible();
@@ -137,6 +182,7 @@ test("grouped content, genre and region selectors are labeled and show station c
 });
 
 test("content choices filter music/news and genres adapt to the chosen type", async ({ page }) => {
+  await revealFilterDropdowns(page);
   await page.locator("#filterType").selectOption("music");
   await expect(page.locator("#list li.st")).toHaveCount(27);
   await expect(page.locator("#list [data-id='rockfm']")).toHaveCount(1);
@@ -152,6 +198,7 @@ test("content choices filter music/news and genres adapt to the chosen type", as
 });
 
 test("autonomous community includes regional public stations and Granada locals", async ({ page }) => {
+  await revealFilterDropdowns(page);
   await page.locator("#filterRegion").selectOption("Andalucía");
   await expect(page.locator("#list li.st")).toHaveCount(9);
   await expect(page.locator("#list [data-id='canalsur']")).toHaveCount(1);
@@ -167,6 +214,7 @@ test("autonomous community includes regional public stations and Granada locals"
 });
 
 test("combinable filters report correct count and can be cleared together", async ({ page }) => {
+  await revealFilterDropdowns(page);
   await page.locator("#filterType").selectOption("music");
   await page.locator("#filterRegion").selectOption("Andalucía");
   await expect(page.locator("#list li.st")).toHaveCount(4);
@@ -197,25 +245,65 @@ test("search ignores accents and includes region and music metadata", async ({ p
   await expect(page.locator("#list li.st")).toHaveCount(60);
 });
 
-test("popular shortcuts reset other filters without changing audio", async ({ page }) => {
+test("popular shortcuts combine with search and favorites without changing audio", async ({ page }) => {
+  await revealFilterDropdowns(page);
   await page.locator("#q").fill("Rock FM");
+  await page.locator("#list [data-id='rockfm'] .st-main").click();
+  await expect(page.locator("#nowName")).toHaveText("Rock FM");
+  await expect(page.locator("#nowState")).toHaveText("En directo");
+  await expect(page.locator(".player")).toHaveAttribute("data-playing", "true");
   await page.locator("#list .st-fav").click();
   await page.locator("#btnFav").click();
   await page.locator("#filterType").selectOption("music");
   await page.locator('#chips [data-preset="granada"]').click();
+  await expect(page.locator("#q")).toHaveValue("Rock FM");
+  await expect(page.locator("#btnFav")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#filterType")).toHaveValue("all");
+  await expect(page.locator("#filterRegion")).toHaveValue("granada");
+  await expect(page.locator("#list li.st")).toHaveCount(0);
+  await expect(page.locator("#list li.empty")).toHaveCount(1);
+  await expect(page.locator('#chips [data-preset="granada"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#nowName")).toHaveText("Rock FM");
+  await expect(page.locator("#nowState")).toHaveText("En directo");
+  await expect(page.locator(".player")).toHaveAttribute("data-playing", "true");
+  await page.locator('#chips [data-preset="music"]').click();
+  await expect(page.locator("#q")).toHaveValue("Rock FM");
+  await expect(page.locator("#btnFav")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#filterType")).toHaveValue("music");
+  await expect(page.locator("#list li.st")).toHaveCount(1);
+  await expect(page.locator("#list [data-id='rockfm']")).toHaveCount(1);
+  await page.locator('#chips [data-preset="all"]').click();
+  await expect(page.locator("#filterType")).toHaveValue("all");
+  await expect(page.locator("#filterGenre")).toHaveValue("all");
+  await expect(page.locator("#filterRegion")).toHaveValue("all");
+  await expect(page.locator("#q")).toHaveValue("Rock FM");
+  await expect(page.locator("#btnFav")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#list li.st")).toHaveCount(1);
+  await expect(page.locator("#list [data-id='rockfm']")).toHaveCount(1);
+  await page.locator("#clearFilters").click();
+  await expect(page.locator("#q")).toHaveValue("");
+  await expect(page.locator("#btnFav")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#filterType")).toHaveValue("all");
+  await expect(page.locator("#filterGenre")).toHaveValue("all");
+  await expect(page.locator("#filterRegion")).toHaveValue("all");
+  await expect(page.locator("#list li.st")).toHaveCount(60);
+  await expect(page.locator("#clearFilters")).toBeHidden();
+  await page.locator('#chips [data-preset="granada"]').click();
   await expect(page.locator("#list li.st")).toHaveCount(5);
   await expect(page.locator("#filterRegion")).toHaveValue("granada");
-  await expect(page.locator("#btnFav")).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator("#q")).toHaveValue("");
   await expect(page.locator('#chips [data-preset="granada"]')).toHaveAttribute("aria-pressed", "true");
   await page.locator('#chips [data-preset="news"]').click();
   await expect(page.locator("#list li.st")).toHaveCount(33);
   await page.locator('#chips [data-preset="all"]').click();
   await expect(page.locator("#list li.st")).toHaveCount(60);
+  await expect(page.locator("#nowName")).toHaveText("Rock FM");
+  await expect(page.locator("#nowState")).toHaveText("En directo");
+  await expect(page.locator(".player")).toHaveAttribute("data-playing", "true");
   await expect(page.locator('#personalFavorites [data-quick-play="rockfm"]')).toBeVisible();
 });
 
 test("custom stations appear in dedicated type and zone and can be deleted", async ({ page }) => {
+  await revealFilterDropdowns(page);
   await page.locator("#btnAdd").click();
   await page.locator("#fName").fill("Mi Radio Demo");
   await page.locator("#fUrl").fill("https://example.invalid/live.mp3");
@@ -235,6 +323,7 @@ test("custom stations appear in dedicated type and zone and can be deleted", asy
 test("view all favorites clears category filters but preserves favorites", async ({ page }) => {
   await page.locator("#q").fill("Rock FM");
   await page.locator("#list .st-fav").click();
+  await revealFilterDropdowns(page);
   await page.locator("#filterRegion").selectOption("Andalucía");
   await expect(page.locator("#list li.empty")).toHaveCount(1);
   await page.locator("#personalShowFavorites").click();
@@ -263,6 +352,7 @@ test("expanded 19 stations appear with individual search results", async ({ page
 });
 
 test("new autonomous communities and COPE Granada filter correctly", async ({ page }) => {
+  await revealFilterDropdowns(page);
   await page.locator("#filterRegion").selectOption("Comunidad Valenciana");
   await expect(page.locator("#list [data-id='apunt']")).toHaveCount(1);
   await page.locator("#filterRegion").selectOption("Murcia");
@@ -415,8 +505,27 @@ function collectConsoleErrors(page) {
 test("language switcher translates the UI, persists, and honours ?lang=en", async ({ page }) => {
   const errors = collectConsoleErrors(page);
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
-  await expect(page.getByRole("heading", { name: "Para ti" })).toBeVisible();
+  await expect(page.locator("#personalEmptyHint")).toBeVisible();
+  await expect(page.locator("#personalEmptyHint")).toHaveText(COMPACT_HINT_ES);
+  await expect(page.locator("#personalTitle")).toBeHidden();
   await expect(page.locator('[data-lang-btn="es"]')).toHaveAttribute("aria-pressed", "true");
+  await page.locator('[data-lang-btn="en"]').click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.locator("#personalEmptyHint")).toBeVisible();
+  await expect(page.locator("#personalEmptyHint")).toHaveText(COMPACT_HINT_EN);
+  await expect(page.locator("#personalTitle")).toBeHidden();
+  await addRockFmFavorite(page);
+  await expect(page.locator("#personalHome")).toHaveAttribute("data-empty", "false");
+  await expect(page.locator("#personalEmptyHint")).toBeHidden();
+  await expect(page.getByRole("heading", { name: "For you" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Favourites", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recently played" })).toBeVisible();
+  await expect(page.locator('#personalFavorites [data-quick-play="rockfm"]')).toBeVisible();
+  await page.locator('[data-lang-btn="es"]').click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await expect(page.getByRole("heading", { name: "Para ti" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Favoritas", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Escuchadas recientemente" })).toBeVisible();
   await page.locator('[data-lang-btn="en"]').click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByRole("heading", { name: "For you" })).toBeVisible();
